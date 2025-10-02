@@ -265,15 +265,6 @@ let config = ConfigReader(
 // Automatically reloads when file changes!
 ```
 
-#### Directory Files (Kubernetes/Docker Secrets)
-
-```swift
-let config = ConfigReader(
-    provider: try await DirectoryFilesProvider(directoryPath: "/run/secrets")
-)
-// Reads individual files: /run/secrets/api-key, /run/secrets/db-password
-```
-
 #### Provider Hierarchy
 
 Combine providers with fallback priority:
