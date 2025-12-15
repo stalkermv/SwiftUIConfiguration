@@ -13,8 +13,7 @@ extension Configuration where T: ExpressibleByConfigString {
     where K.Value == T {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) {
             try await $0.watchString(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 as: T.self,
                 isSecret: K.isSecret,
                 default: K.defaultValue,
@@ -29,8 +28,7 @@ extension Configuration where T: RawRepresentable<String> {
     where K.Value == T {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) {
             try await $0.watchString(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 as: T.self,
                 isSecret: K.isSecret,
                 default: K.defaultValue,
@@ -45,8 +43,7 @@ extension Configuration where T == Int {
     where K.Value == Int {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) {
             try await $0.watchInt(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 default: K.defaultValue,
                 updatesHandler: $2
@@ -60,8 +57,7 @@ extension Configuration where T == Double {
     where K.Value == Double {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) {
             try await $0.watchDouble(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 default: K.defaultValue,
                 updatesHandler: $2
@@ -75,8 +71,7 @@ extension Configuration where T == Bool {
     where K.Value == Bool {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) {
             try await $0.watchBool(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 default: K.defaultValue,
                 updatesHandler: $2
@@ -90,8 +85,7 @@ extension Configuration where T == String {
     where K.Value == String {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) {
             try await $0.watchString(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 default: K.defaultValue,
                 updatesHandler: $2
@@ -105,8 +99,7 @@ extension Configuration where T == [Int] {
     where K.Value == [Int] {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) {
             try await $0.watchIntArray(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 default: K.defaultValue,
                 updatesHandler: $2
@@ -120,8 +113,7 @@ extension Configuration where T == [String] {
     where K.Value == [String] {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) {
             try await $0.watchStringArray(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 default: K.defaultValue,
                 updatesHandler: $2
@@ -135,8 +127,7 @@ extension Configuration where T == [Double] {
     where K.Value == [Double] {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) {
             try await $0.watchDoubleArray(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 default: K.defaultValue,
                 updatesHandler: $2
@@ -150,8 +141,7 @@ extension Configuration where T == [Bool] {
     where K.Value == [Bool] {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) {
             try await $0.watchBoolArray(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 default: K.defaultValue,
                 updatesHandler: $2
@@ -167,8 +157,7 @@ extension Configuration where T == String? {
     where K.Value == String? {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) {
             try await $0.watchString(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 updatesHandler: $2
             )
@@ -181,8 +170,7 @@ extension Configuration where T == Int? {
     where K.Value == Int? {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) { 
             try await $0.watchInt(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 updatesHandler: $2
             )
@@ -195,8 +183,7 @@ extension Configuration where T == Double? {
     where K.Value == Double? {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) { 
             try await $0.watchDouble(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 updatesHandler: $2
             )
@@ -209,8 +196,7 @@ extension Configuration where T == Bool? {
     where K.Value == Bool? {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) { 
             try await $0.watchBool(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 updatesHandler: $2
             )
@@ -223,8 +209,7 @@ extension Configuration where T == [String]? {
     where K.Value == [String]? {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) { 
             try await $0.watchStringArray(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 updatesHandler: $2
             ) 
@@ -237,8 +222,7 @@ extension Configuration where T == [Int]? {
     where K.Value == [Int]? {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) { 
             try await $0.watchIntArray(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 updatesHandler: $2
             )
@@ -251,8 +235,7 @@ extension Configuration where T == [Double]? {
     where K.Value == [Double]? {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) { 
             try await $0.watchDoubleArray(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 updatesHandler: $2
             )
@@ -265,8 +248,7 @@ extension Configuration where T == [Bool]? {
     where K.Value == [Bool]? {
         self.init(K.name, isSecret: K.isSecret, defaultValue: K.defaultValue, context: context) { 
             try await $0.watchBoolArray(
-                forKey: K.name,
-                context: $1,
+                forKey: .init(K.name, context: $1),
                 isSecret: K.isSecret,
                 updatesHandler: $2
             )
