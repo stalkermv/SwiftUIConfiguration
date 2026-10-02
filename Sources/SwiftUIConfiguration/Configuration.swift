@@ -2,28 +2,27 @@
 //  Configuration.swift
 //  SwiftUIConfiguration
 //
-//  Created by Valeriy Malishevskyi on 02.10.2025.
-//
 
-import SwiftUI
 import Configuration
+import Foundation
+import SwiftUI
 
-/// A property wrapper that reads configuration values from the environment.
+/// A property wrapper that reads configuration values from the environment and subscribes to live updates.
 ///
-/// Use `@Configuration` to access configuration values in your SwiftUI views:
+/// Use `@Configuration` with a key path on `ConfigurationValues` or a `ConfigurationKey` descriptor to access configuration values in your SwiftUI views:
 /// ```swift
 /// struct ContentView: View {
-///     @Configuration(.apiEndpoint) var endpoint: String
+///     @Configuration(\.apiEndpoint) var endpoint: URL
 ///
 ///     var body: some View {
-///         Text("Endpoint: \(endpoint)")
+///         Text("Endpoint: \(endpoint.absoluteString)")
 ///     }
 /// }
 /// ```
-/// Access additional metadata using the projected value:
+/// Access additional metadata such as lifecycle phase and errors using the projected value:
 /// ```swift
 /// struct StatusView: View {
-///     @Configuration(.apiKey) var apiKey
+///     @Configuration(\.apiKey) var apiKey
 ///
 ///     var body: some View {
 ///         if let error = $apiKey.error {
@@ -32,125 +31,45 @@ import Configuration
 ///     }
 /// }
 /// ```
-@propertyWrapper @MainActor
-public struct Configuration<T: Sendable> : DynamicProperty {
-    // MARK: - Internal Type Aliases
-    
-    internal typealias _UpdateHandler = @Sendable (ConfigUpdatesAsyncSequence<T, Never>) async throws -> Void
-    internal typealias _Context = [String: ConfigContextValue]
-    internal typealias _ValueProvider = (ConfigReader, _Context, _UpdateHandler) async throws -> Void
-    
-    final class _State {
-        var isListeningForUpdates: Bool = false
-    }
-    
-    // MARK: - Public Type Aliases
-    
-    public typealias ContextProvider = (EnvironmentValues) -> [String: ConfigContextValue]
-    
-    // MARK: - Environment
-    
-    @Environment(\.self) private var environment
-    @Environment(\.configReader) private var configReader
-    
-    // MARK: - Private Properties
-    
-    private let key: String
-    private let isSecret: Bool
-    private let defaultValue: T
-    private let context: ContextProvider?
-    private var value: _ValueProvider
-    
-    private let state = _State()
-    @State private var isLoading = false
-    @State public var error: Error?
-    @StateObject private var storage = _ConfigurationValueStorage<T>()
-    
-    
-    // MARK: - Public Interface
-    
-    /// The current configuration value.
-    public var wrappedValue: T {
-        storage.cachedResult ?? defaultValue
-    }
-    
-    /// Projection that provides access to metadata about the configuration value.
-    public struct Projection {
-        /// The current configuration value.
-        public let value: T
-        
-        /// The current error, if any occurred while fetching the configuration.
-        public let error: Error?
-        
-        /// Whether the configuration value is currently being loaded.
-        public let isLoading: Bool
-        
-        /// The timestamp of the last successful update.
-        public let lastUpdate: Date?
-    }
-    
-    /// Provides access to configuration metadata through the projected value.
+@propertyWrapper
+@MainActor
+public struct Configuration<Value: Sendable>: @preconcurrency DynamicProperty {
+    private let key: ConfigurationKey<Value>
+    @Environment(\.configurationEnvironment) private var environment
+    @StateObject private var storage: _ConfigurationStorage<Value>
+
+    /// Creates a property wrapper bound to the configuration key descriptor located at the given key path.
     ///
-    /// Access this using the `$` prefix:
-    /// ```swift
-    /// @Configuration(.apiKey) var apiKey
-    /// if let error = $apiKey.error { ... }
-    /// ```
-    public var projectedValue: Projection {
-        Projection(
-            value: wrappedValue,
-            error: error,
-            isLoading: isLoading,
-            lastUpdate: storage.lastUpdateDate
-        )
-    }
-    
-    // MARK: - Initialization
-    
-    internal init(
-        _ key: String,
-        isSecret: Bool = false,
-        defaultValue: T,
-        context: ContextProvider?,
-        value: @escaping _ValueProvider
+    /// The key path is evaluated once per wrapper construction on a clean `ConfigurationValues()` container,
+    /// and the resulting `ConfigurationKey` descriptor is stored directly for subsequent reconciliation updates.
+    /// Descriptors are not globally cached or registered in a shared registry.
+    ///
+    /// - Parameter keyPath: The key path to a `ConfigurationKey` descriptor on `ConfigurationValues`.
+    public init(
+        _ keyPath: KeyPath<ConfigurationValues, ConfigurationKey<Value>>
     ) {
+        self.init(ConfigurationValues()[keyPath: keyPath])
+    }
+
+    /// Creates a property wrapper bound to the given configuration key descriptor.
+    /// - Parameter key: The typed configuration key descriptor.
+    public init(_ key: ConfigurationKey<Value>) {
         self.key = key
-        self.isSecret = isSecret
-        self.defaultValue = defaultValue
-        self.context = context
-        self.value = value
+        self._storage = StateObject(wrappedValue: _ConfigurationStorage(defaultValue: key.defaultValue))
     }
-    
-    nonisolated public func update() {
-        MainActor.assumeIsolated {
-            guard !state.isListeningForUpdates else { return }
-            state.isListeningForUpdates = true
-            
-            Task {
-                do {
-                    try await self.listenForUpdates()
-                } catch {
-                    self.error = error
-                    self.state.isListeningForUpdates = false
-                }
-            }
-        }
+
+    /// The current configuration value, falling back to the declared default before live emissions.
+    public var wrappedValue: Value {
+        storage.projection.value
     }
-    
-    private func listenForUpdates() async throws {
-        let context = context?(environment) ?? [:]
-        
-        let loadingTask = Task { @MainActor in
-            try await Task.sleep(for: .milliseconds(100))
-            isLoading = true
-        }
-        
-        try await value(configReader, context) { updates in
-            loadingTask.cancel()
-            Task { @MainActor in
-                isLoading = false
-            }
-            await storage.subscribe(updatesHandler: updates)
-        }
+
+    /// The projection providing lifecycle phase, error, and timestamp metadata.
+    public var projectedValue: ConfigurationProjection<Value> {
+        storage.projection
+    }
+
+    /// Updates storage when the SwiftUI environment or view state changes.
+    public mutating func update() {
+        storage.reconcile(key: key, environment: environment)
     }
 }

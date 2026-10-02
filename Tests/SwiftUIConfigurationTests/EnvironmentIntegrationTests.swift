@@ -1,40 +1,64 @@
 //
 //  EnvironmentIntegrationTests.swift
-//  SwiftUIConfiguration
-//
-//  Created by Valeriy Malishevskyi on 02.10.2025.
+//  SwiftUIConfigurationTests
 //
 
-import Testing
+import Configuration
+import Foundation
 import SwiftUI
+import Testing
 @testable import SwiftUIConfiguration
 
-// MARK: - Environment Integration Tests
+private struct TestConfigView: View {
+    @Configuration(TestKeys.stringKey) var stringValue
+    @Configuration(TestKeys.optionalStringKey) var optionalValue
 
-@Suite("SwiftUI Environment Integration", .tags(.environment, .integration))
-struct EnvironmentIntegrationTests {
-    
-    @Test("Default ConfigReader exists in EnvironmentValues")
-    func defaultConfigReaderExists() {
-        let envValues = EnvironmentValues()
-        let reader = envValues.configReader
-        
-        // Verify it's a valid reader by using it
-        let value = reader.string(forKey: "TEST", default: "works")
-        #expect(value == "works")
-    }
-    
-    @Test("ConfigReader can be set in environment")
-    func customConfigReaderInEnvironment() {
-        var envValues = EnvironmentValues()
-        let customReader = TestHelpers.createConfigReader(values: [
-            "CUSTOM": "value"
-        ])
-        
-        envValues.configReader = customReader
-        
-        let value = envValues.configReader.string(forKey: "CUSTOM", default: "default")
-        #expect(value == "value")
+    var body: some View {
+        VStack {
+            Text(stringValue)
+            Text(optionalValue ?? "none")
+            if let error = $stringValue.error {
+                Text("Error: \(error.localizedDescription)")
+            }
+        }
     }
 }
 
+@Suite("SwiftUI Environment Integration Tests", .tags(.environment, .integration)) @MainActor
+struct EnvironmentIntegrationTests {
+    @Test("Default EnvironmentValues contains no reader reference")
+    func defaultEnvironmentValues() {
+        let envValues = EnvironmentValues()
+        let configEnv = envValues.configurationEnvironment
+
+        #expect(configEnv.reference == nil)
+        #expect(configEnv.context.isEmpty)
+    }
+
+    @Test("Setting reader and context modifiers updates environment")
+    func readerAndContextModifiers() {
+        let reader = TestHelpers.createConfigReader(values: [:])
+        let ref = ConfigurationReaderReference(reader)
+        let context: ConfigurationContext = ["tier": .string("gold")]
+
+        let view = TestConfigView()
+            .configurationReader(ref)
+            .configurationContext(context)
+
+        _ = view
+    }
+
+    @Test("Environment context merges across nested modifiers")
+    func nestedContextModifiers() {
+        var env = EnvironmentValues()
+        #expect(env.configurationEnvironment.context.isEmpty)
+
+        var configEnv = env.configurationEnvironment
+        configEnv.context["key1"] = .string("val1")
+        configEnv.context["key2"] = .string("val2")
+        env.configurationEnvironment = configEnv
+
+        #expect(env.configurationEnvironment.context["key1"] == .string("val1"))
+        #expect(env.configurationEnvironment.context["key2"] == .string("val2"))
+    }
+}

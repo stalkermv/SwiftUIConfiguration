@@ -2,70 +2,80 @@
 //  ConfigurationKey.swift
 //  SwiftUIConfiguration
 //
-//  Created by Valeriy Malishevskyi on 02.10.2025.
-//
 
-import SwiftUI
-import Configuration
+import Foundation
 
-/// A type that represents a configuration key.
-///
-/// Conform to this protocol to define configuration keys for your application:
-///
-/// ```swift
-/// struct APIEndpointKey: ConfigurationKey {
-///     static let name = "API_ENDPOINT"
-///     static let defaultValue = "https://api.example.com"
-/// }
-/// ```
-///
-/// For convenience, create a static property:
-///
-/// ```swift
-/// extension ConfigurationKey where Self == APIEndpointKey {
-///     static var apiEndpoint: Self { .init() }
-/// }
-///
-/// // Usage
-/// @Configuration(.apiEndpoint) var endpoint
-/// ```
-public protocol ConfigurationKey {
-    /// The context type for configuration reading.
-    typealias Context = [String: ConfigContextValue]
-    
-    /// The type of value this configuration key represents.
-    associatedtype Value
-    
-    /// The string key used to look up the configuration value.
-    static var name: String { get }
-    
-    /// A Boolean value indicating whether this is a secret value.
-    ///
-    /// Secret values are redacted in logs and debugging output. The default is `false`.
-    static var isSecret: Bool { get }
-    
-    /// The default value to use if the key is not found in any provider.
-    static var defaultValue: Value { get }
-    
-    /// Creates a context for reading this configuration value.
-    ///
-    /// Override this method to provide custom context based on the SwiftUI environment.
-    ///
-    /// - Parameter environment: The current SwiftUI environment values.
-    /// - Returns: A context dictionary for reading the configuration value.
-    static func makeContext(from environment: EnvironmentValues) -> Context
+/// Policy defining whether a configuration key provides a default value or is optional.
+public enum ConfigurationValuePolicy: Sendable, Hashable {
+    case defaultValue
+    case optional
 }
 
-public extension ConfigurationKey {
-    /// Default implementation returns an empty context.
-    static func makeContext(from environment: EnvironmentValues) -> Context { [:] }
-    
-    /// Default implementation marks values as non-secret.
-    static var isSecret: Bool { false }
+/// A callback used by configuration bindings to emit updated values or errors.
+public typealias ConfigurationYield<Value: Sendable> =
+    @Sendable (Result<Value, any Error>) async -> Void
+
+/// A typed witness for watching configuration values from a `ConfigReader`.
+public struct ConfigurationValueBinding<Value: Sendable>: Sendable {
+    /// A stable string identifier for this binding.
+    public let identity: String
+    /// The configuration type expected by this binding.
+    public let type: ConfigType
+    /// The value policy (default or optional).
+    public let policy: ConfigurationValuePolicy
+    /// The internal watch closure.
+    internal let watch: @Sendable (
+        ConfigReader,
+        ConfigKey,
+        Bool,
+        Value,
+        @escaping ConfigurationYield<Value>
+    ) async throws -> Void
+
+    /// Creates a typed configuration value binding.
+    public init(
+        identity: String,
+        type: ConfigType,
+        policy: ConfigurationValuePolicy,
+        watch: @escaping @Sendable (
+            ConfigReader,
+            ConfigKey,
+            Bool,
+            Value,
+            @escaping ConfigurationYield<Value>
+        ) async throws -> Void
+    ) {
+        self.identity = identity
+        self.type = type
+        self.policy = policy
+        self.watch = watch
+    }
 }
 
-public extension ConfigurationKey where Value: ExpressibleByNilLiteral {
-    /// Automatically provides `nil` as the default value for optional types.
-    static var defaultValue: Value { nil }
+/// A typed, Sendable key descriptor used to access configuration values.
+public struct ConfigurationKey<Value: Sendable>: Sendable {
+    /// The hierarchical upstream configuration key.
+    public let key: ConfigKey
+    /// Whether this configuration value is secret.
+    public let isSecret: Bool
+    /// The fallback default value.
+    public let defaultValue: Value
+    /// The typed reader binding used to watch this value.
+    public let binding: ConfigurationValueBinding<Value>
+
+    /// Creates a typed configuration key descriptor.
+    public init(
+        _ key: ConfigKey,
+        default defaultValue: Value,
+        isSecret: Bool = false,
+        binding: ConfigurationValueBinding<Value>
+    ) {
+        self.key = key
+        self.defaultValue = defaultValue
+        self.isSecret = isSecret
+        self.binding = binding
+    }
 }
 
+/// A dictionary representing contextual metadata for configuration lookup.
+public typealias ConfigurationContext = [String: ConfigContextValue]

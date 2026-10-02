@@ -14,7 +14,7 @@ jobs:
     strategy:
       matrix:
         os: [macos-15]
-        swift-version: ["6.1"]
+        swift-version: ["6.2"]
     
     steps:
     - name: Checkout code
@@ -33,10 +33,16 @@ jobs:
       
     - name: Build package
       run: swift build
-      
+
+    - name: Build package (strict concurrency)
+      run: swift build -Xswiftc -strict-concurrency=complete
+
     - name: Run tests
       run: swift test --parallel
-      
+
+    - name: Run tests (strict concurrency)
+      run: swift test -Xswiftc -strict-concurrency=complete --parallel
+
   package-compatibility:
     name: Package Compatibility
     runs-on: macos-15
@@ -48,7 +54,7 @@ jobs:
     - name: Setup Swift
       uses: swift-actions/setup-swift@v2
       with:
-        swift-version: "6.1"
+        swift-version: "6.2"
         
     - name: Check package compatibility
       run: |

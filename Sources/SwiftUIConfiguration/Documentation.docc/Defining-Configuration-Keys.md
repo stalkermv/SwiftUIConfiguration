@@ -1,204 +1,129 @@
 # Defining Configuration Keys
 
-Create type-safe configuration keys for your application.
+Create type-safe configuration key declarations for your application.
 
 ## Overview
 
-Configuration keys provide a type-safe way to define and access configuration values in your SwiftUI application. Each key specifies a name, default value, and optional metadata.
+In SwiftUIConfiguration, configuration entries are declared on `ConfigurationValues` using the `@ConfigurationEntry` macro. The macro derives the appropriate `ConfigurationValueBinding` witness from the declared type and produces a `ConfigurationKey<Value>` descriptor that is consumed with a typed key path.
 
-### Basic Configuration Key
+### Declaring Entries with `@ConfigurationEntry`
 
-Create a configuration key by conforming to the ``ConfigurationKey`` protocol:
+Extend `ConfigurationValues` and apply `@ConfigurationEntry`:
 
 ```swift
-struct APIEndpointKey: ConfigurationKey {
-    static let name = "API_ENDPOINT"
-    static let defaultValue = "https://api.example.com"
+import Foundation
+import SwiftUIConfiguration
+
+extension ConfigurationValues {
+    @ConfigurationEntry("api.endpoint", default: "https://api.example.com")
+    public var apiEndpoint: ConfigurationKey<String>
+
+    @ConfigurationEntry("server.port", default: 8080)
+    public var port: ConfigurationKey<Int>
+
+    @ConfigurationEntry("features.betaEnabled", default: false)
+    public var betaEnabled: ConfigurationKey<Bool>
 }
 ```
 
-### Adding Convenience Extensions
+### Binding Inference Matrix
 
-Make your keys easier to use by adding static properties:
+When the `binding:` argument is omitted, `@ConfigurationEntry` automatically infers the built-in reader witness from the declared `ConfigurationKey<T>` type:
 
-```swift
-extension ConfigurationKey where Self == APIEndpointKey {
-    /// The API endpoint configuration key.
-    static var apiEndpoint: Self { .init() }
-}
+| Declared Type `T` | Inferred Binding Witness |
+|---|---|
+| `String`, `Int`, `Double`, `Bool` | `.string`, `.int`, `.double`, `.bool` |
+| `String?`, `Int?`, `Double?`, `Bool?` (or `Optional<T>`) | `.optionalString`, `.optionalInt`, `.optionalDouble`, `.optionalBool` |
+| `[String]`, `[Int]`, `[Double]`, `[Bool]` (or `Array<T>`) | `.stringArray`, `.intArray`, `.doubleArray`, `.boolArray` |
+| `[String]?`, `[Int]?`, etc. (or `Optional<Array<T>>`) | `.optionalStringArray`, `.optionalIntArray`, etc. |
+| `[UInt8]`, `[[UInt8]]` | `.bytes`, `.byteChunkArray` |
+| `[UInt8]?`, `[[UInt8]]?` (or `Optional<...>`) | `.optionalBytes`, `.optionalByteChunkArray` |
 
-// Usage - clean and concise
-@Configuration(.apiEndpoint) var endpoint
-```
+The syntax-only inference also recognizes module-qualified spellings for standard types, such as `Swift.Bool`, `Swift.String`, `Swift.Int`, `Swift.Double`, `Swift.Optional<String>`, `Swift.Array<String>`, `[Swift.String]`, `[Swift.UInt8]`, and `Swift.Array<Swift.Array<Swift.UInt8>>`.
 
-### Supported Types
+> **Note:** Array types with optional elements, such as `[String?]` or `[Int?]`, cannot be automatically inferred and require an explicit `binding:` argument.
 
-SwiftUIConfiguration supports the following types:
+### Optional Configuration Values
 
-#### Primitive Types
-- `String`
-- `Int`
-- `Double`
-- `Bool`
+Optional configuration entries encode optionality directly in the `ConfigurationKey<T?>` type with `default: nil`:
 
 ```swift
-struct PortKey: ConfigurationKey {
-    static let name = "PORT"
-    static let defaultValue = 8080
-}
-
-struct EnableDebugKey: ConfigurationKey {
-    static let name = "ENABLE_DEBUG"
-    static let defaultValue = false
-}
-```
-
-#### Optional Types
-- `String?`
-- `Int?`
-- `Double?`
-- `Bool?`
-
-```swift
-struct OptionalAPIKeyKey: ConfigurationKey {
-    static let name = "API_KEY"
-    static let defaultValue: String? = nil
-}
-
-// Automatically provides nil default
-extension ConfigurationKey where Value: ExpressibleByNilLiteral {
-    static var defaultValue: Value { nil }
-}
-```
-
-#### Array Types
-- `[String]`
-- `[Int]`
-- `[Double]`
-- `[Bool]`
-
-```swift
-struct AllowedIPsKey: ConfigurationKey {
-    static let name = "ALLOWED_IPS"
-    static let defaultValue: [String] = []
+extension ConfigurationValues {
+    @ConfigurationEntry("api.optionalKey", default: nil)
+    public var optionalKey: ConfigurationKey<String?>
 }
 ```
 
 ### Secret Values
 
-Mark sensitive configuration values as secrets:
+Mark sensitive configuration values with `isSecret: true`:
 
 ```swift
-struct PrivateKeyKey: ConfigurationKey {
-    static let name = "PRIVATE_KEY"
-    static let defaultValue = ""
-    static let isSecret = true
+extension ConfigurationValues {
+    @ConfigurationEntry("auth.privateKey", default: "", isSecret: true)
+    public var privateKey: ConfigurationKey<String>
 }
 ```
 
 Secret values are:
-- Redacted in logs
-- Handled specially by debugging tools
-- Excluded from access reports by default
+- Redacted in logs;
+- Protected in debugging tools and access reports.
 
-### Custom Context
+### Custom Bindings and Type Conversions
 
-Provide custom context based on the SwiftUI environment:
+For types outside the built-in matrix—such as conversions conforming to `ExpressibleByConfigString`, `ExpressibleByConfigInt`, or `RawRepresentable`—supply an explicit `binding:` argument:
 
 ```swift
-struct UserSpecificKey: ConfigurationKey {
-    static let name = "USER_PREFERENCE"
-    static let defaultValue = "default"
-    
-    static func makeContext(from environment: EnvironmentValues) -> Context {
-        // You can access environment values to customize the context
-        var context: Context = [:]
-        
-        // Example: add locale information
-        if let locale = environment.locale {
-            context["locale"] = locale.identifier
-        }
-        
-        return context
-    }
+enum ServerEnvironment: String, Sendable {
+    case staging
+    case production
+}
+
+extension ConfigurationValues {
+    @ConfigurationEntry(
+        "server.environment",
+        default: ServerEnvironment.staging,
+        binding: SwiftUIConfiguration.ConfigurationBindings.string(as: ServerEnvironment.self)
+    )
+    public var serverEnvironment: ConfigurationKey<ServerEnvironment>
+
+    @ConfigurationEntry(
+        "api.url",
+        default: URL(string: "https://example.com")!,
+        binding: SwiftUIConfiguration.ConfigurationBindings.string(as: URL.self)
+    )
+    public var apiURL: ConfigurationKey<URL>
 }
 ```
 
-### Complete Example
+### Contextual Typing Caveat (`Any?`)
 
-Here's a complete example with multiple configuration keys:
+The macro parameter is declared as `default: Any?` to accept arbitrary literals without losing type information in the expanded code. Because `Any?` does not supply contextual type information at the attribute call site, shorthand expressions must include explicit type annotations:
+
+- Use `ServerEnvironment.production` instead of `.production`
+- Use `[String]()` or `[] as [String]` instead of `[]` for empty collection literals
+- Use qualified binding factories such as `SwiftUIConfiguration.ConfigurationBindings.string(as: URL.self)`
+
+### Manual Descriptor Escape Hatch
+
+For dynamic descriptors, code generators, or custom test harnesses, you can still construct `ConfigurationKey` descriptors directly without using macros:
 
 ```swift
-import SwiftUIConfiguration
-
-// API Configuration
-struct APIEndpointKey: ConfigurationKey {
-    static let name = "API_ENDPOINT"
-    static let defaultValue = "https://api.example.com"
-}
-
-struct APITimeoutKey: ConfigurationKey {
-    static let name = "API_TIMEOUT"
-    static let defaultValue: TimeInterval = 30
-}
-
-struct APIKeyKey: ConfigurationKey {
-    static let name = "API_KEY"
-    static let defaultValue = ""
-    static let isSecret = true  // Mark as secret
-}
-
-// Feature Flags
-struct FeatureNewUIKey: ConfigurationKey {
-    static let name = "FEATURE_NEW_UI"
-    static let defaultValue = false
-}
-
-// Extensions for convenience
-extension ConfigurationKey where Self == APIEndpointKey {
-    static var apiEndpoint: Self { .init() }
-}
-
-extension ConfigurationKey where Self == APITimeoutKey {
-    static var apiTimeout: Self { .init() }
-}
-
-extension ConfigurationKey where Self == APIKeyKey {
-    static var apiKey: Self { .init() }
-}
-
-extension ConfigurationKey where Self == FeatureNewUIKey {
-    static var featureNewUI: Self { .init() }
-}
-
-// Usage in views
-struct SettingsView: View {
-    @Configuration(.apiEndpoint) var endpoint
-    @Configuration(.apiTimeout) var timeout
-    @Configuration(.apiKey) var apiKey
-    @Configuration(.featureNewUI) var useNewUI
-    
-    var body: some View {
-        Form {
-            Section("API Settings") {
-                LabeledContent("Endpoint", value: endpoint)
-                LabeledContent("Timeout", value: "\(Int(timeout))s")
-                LabeledContent("Key", value: apiKey.isEmpty ? "Not set" : "***")
-            }
-            
-            Section("Features") {
-                Toggle("New UI", isOn: .constant(useNewUI))
-            }
-        }
-    }
-}
+let manualKey = ConfigurationKey(
+    ConfigKey("api.customEndpoint"),
+    default: "https://custom.example.com",
+    binding: ConfigurationBindings.string
+)
 ```
 
 ## Topics
 
-### Protocol
+### Declarations
+- ``ConfigurationValues``
+- ``ConfigurationEntry(_:default:isSecret:binding:)``
+
+### Types
 - ``ConfigurationKey``
-
-### Using Configuration Keys
-- ``Configuration``
-
+- ``ConfigurationValueBinding``
+- ``ConfigurationBindings``
+- ``ConfigurationValuePolicy``

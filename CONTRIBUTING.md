@@ -41,12 +41,28 @@ Just try to match the existing code style:
 
 If something's unclear, just ask in the PR!
 
-## Running Tests
+## Running Builds and Tests
+
+SwiftUIConfiguration requires Swift 6.2+ and enforces strict concurrency checking across all modules:
 
 ```bash
-swift build  # Make sure it compiles
-swift test   # Run the 40 tests
+# 1. Resolve package dependencies
+swift package resolve
+
+# 2. Build the package
+swift build
+
+# 3. Build with strict concurrency checking
+swift build -Xswiftc -strict-concurrency=complete
+
+# 4. Run the test suite
+swift test
+
+# 5. Run tests with strict concurrency checking
+swift test -Xswiftc -strict-concurrency=complete
 ```
+
+Ensure all tests pass and compile cleanly without concurrency warnings before opening a pull request.
 
 ## Questions?
 
