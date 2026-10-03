@@ -1,8 +1,6 @@
 //
 //  XcodeConfigProvider.swift
-//  SwiftUIConfiguration
-//
-//  Created by Valeriy Malishevskyi on 15.12.2025.
+//  XcodeConfigProvider
 //
 
 #if canImport(FoundationEssentials)
@@ -11,90 +9,158 @@ import FoundationEssentials
 import Foundation
 #endif
 import Configuration
+import PropertyListConfiguration
 
 /// A configuration provider that surfaces Xcode build settings exposed through
 /// `Bundle.object(forInfoDictionaryKey:)`.
 ///
-/// Use this provider to bridge `.xcconfig` values into your SwiftUI views without
-/// manually synchronizing them with environment variables or JSON files.
+/// Use this provider to bridge `.xcconfig` values into your SwiftUI views without manually
+/// synchronizing them with environment variables or JSON files.
+///
+/// - Important: This provider looks up a *flat* key. A configuration key with components
+///   `["api", "timeout"]` is read as the literal Info.plist key `"api.timeout"`, not by walking a
+///   nested dictionary. That is what `object(forInfoDictionaryKey:)` does, and it is why this
+///   provider and `InfoPlistProvider` can disagree about the same key when one Info.plist holds
+///   both a literal `"api.timeout"` entry and a nested `api` → `timeout` dictionary.
+///
+/// - Important: Values are frozen when the provider is created, so a later change to the bundle
+///   cannot make an existing snapshot disagree with an earlier read.
 public struct XcodeConfigProvider: ConfigProvider {
-
     /// Errors thrown by ``XcodeConfigProvider``.
     public enum Error: Swift.Error, Sendable {
         /// The value stored in the Info dictionary cannot be converted to the expected type.
+        ///
+        /// `actual` is the *type* of the value found, never the value: a mismatching value may be
+        /// a secret this provider was asked to protect, and an error is not a safe place for it.
         case typeMismatch(key: String, expected: ConfigType, actual: Any.Type)
     }
 
     public let providerName: String = "XcodeConfigProvider"
 
-    private enum Source {
-        final class BundleBox: @unchecked Sendable {
-            let bundle: Bundle
-
-            init(bundle: Bundle) {
-                self.bundle = bundle
-            }
-        }
-
-        final class DictionaryBox: @unchecked Sendable {
-            let values: [String: Any]
-
-            init(values: [String: Any]) {
-                self.values = values
-            }
-        }
-
-        case bundle(BundleBox)
-        case dictionary(DictionaryBox)
-
-        func value(for key: String) -> Any? {
-            switch self {
-            case .bundle(let box):
-                return box.bundle.object(forInfoDictionaryKey: key)
-            case .dictionary(let box):
-                return box.values[key]
-            }
-        }
-
-        var infoDictionary: [String: Any] {
-            switch self {
-            case .bundle(let box):
-                return box.bundle.infoDictionary ?? [:]
-            case .dictionary(let box):
-                return box.values
-            }
-        }
-    }
-
-    private let source: Source
-    private let secretKeys: Set<String>
+    /// The frozen tree, keyed by the flat key this provider reads.
+    private let lookup: FrozenPropertyListLookup
 
     /// Creates a provider that reads from the specified bundle's build settings.
+    ///
     /// - Parameters:
     ///   - bundle: The bundle to interrogate. Defaults to `.main`.
-    ///   - secretKeys: Keys that should be treated as secrets in diagnostic output.
-    public init(bundle: Bundle = .main, secretKeys: Set<String> = []) {
-        self.source = .bundle(.init(bundle: bundle))
-        self.secretKeys = secretKeys
+    ///   - secretsSpecifier: Decides which keys are secret. The specifier receives the dot-joined
+    ///     provider key and the decoded content.
+    public init(
+        bundle: Bundle = .main,
+        secretsSpecifier: SecretsSpecifier<String, ConfigContent> = .none
+    ) {
+        self.lookup = FrozenPropertyListLookup(
+            Self.freezeBuildSettings(bundle),
+            secretsSpecifier: secretsSpecifier,
+            resolvesFlatKeys: true
+        )
     }
 
     /// Creates a provider backed by a custom dictionary of build settings.
     ///
-    /// This convenience initializer is handy for tests.
+    /// The dictionary form mirrors the flat, literal key lookup above, so a test can express the
+    /// same shape a bundle produces.
+    ///
     /// - Parameters:
-    ///   - values: Dictionary representing Info.plist entries.
-    ///   - secretKeys: Keys that should be treated as secrets.
-    public init(values: [String: Any], secretKeys: Set<String> = []) {
-        self.source = .dictionary(.init(values: values))
-        self.secretKeys = secretKeys
+    ///   - values: Dictionary representing Info.plist entries, read by literal dot-joined key.
+    ///   - secretsSpecifier: Decides which keys are secret.
+    public init(
+        values: [String: Any],
+        secretsSpecifier: SecretsSpecifier<String, ConfigContent> = .none
+    ) {
+        self.lookup = FrozenPropertyListLookup(
+            FrozenPropertyList(values: values),
+            secretsSpecifier: secretsSpecifier,
+            resolvesFlatKeys: true
+        )
+    }
+
+    /// Creates a provider treating `secretKeys` as secret.
+    ///
+    /// - Parameters:
+    ///   - bundle: The bundle to interrogate. Defaults to `.main`.
+    ///   - secretKeys: Keys to mark secret. Required, so this call cannot be ambiguous with the
+    ///     specifier overload.
+    public init(bundle: Bundle = .main, secretKeys: Set<String>) {
+        self.init(bundle: bundle, secretsSpecifier: .specific(secretKeys))
+    }
+
+    /// Creates a provider treating `secretKeys` as secret, over a dictionary.
+    public init(values: [String: Any], secretKeys: Set<String>) {
+        self.init(values: values, secretsSpecifier: .specific(secretKeys))
+    }
+
+    /// Freezes the bundle's build settings as flat literal keys.
+    ///
+    /// Both sources are snapshotted, because `Bundle.object(forInfoDictionaryKey:)` — the API
+    /// this provider mirrors — resolves a localization when one exists and otherwise falls back
+    /// to the raw value. Reading `localizedInfoDictionary` alone would lose every key that has no
+    /// localized variant, which is most of an ordinary build.
+    ///
+    /// `localizedInfoDictionary` supplies the overrides; the raw `infoDictionary` supplies
+    /// everything else, so a bundle with no localization at all still works.
+    private static func freezeBuildSettings(_ bundle: Bundle) -> FrozenPropertyList {
+        // The key set is the union of both sources, but each value is read through
+        // `object(forInfoDictionaryKey:)` — the API this provider mirrors. That is what
+        // resolves a localization when one exists and falls back to the raw value otherwise, so
+        // it is the only faithful way to snapshot a bundle. Reading the two dictionaries and
+        // merging them would be an inferred approximation of that rule.
+        let raw = bundle.infoDictionary ?? [:]
+        let localized = bundle.localizedInfoDictionary ?? [:]
+        var keys: Set<String> = []
+        for (key, _) in raw { keys.insert(key) }
+        for (key, _) in localized { keys.insert(key) }
+
+        var flat: [String: Any] = [:]
+        for key in keys {
+            // Only string keys can be reached by a dotted literal lookup; a key of any other
+            // type is genuinely unaddressable and is skipped.
+            guard let value = bundle.object(forInfoDictionaryKey: key) else { continue }
+            flat[key] = value
+        }
+
+        return FrozenPropertyList(values: flat)
     }
 
     public func value(forKey key: AbsoluteConfigKey, type: ConfigType) throws -> LookupResult {
-        try lookupValue(forKey: key, type: type)
+        try Self.resolveThrough(lookup, key: key, type: type)
     }
 
-    public func fetchValue(forKey key: AbsoluteConfigKey, type: ConfigType) async throws -> LookupResult {
-        try lookupValue(forKey: key, type: type)
+    public func fetchValue(
+        forKey key: AbsoluteConfigKey,
+        type: ConfigType
+    ) async throws -> LookupResult {
+        try Self.resolveThrough(lookup, key: key, type: type)
+    }
+
+    /// Resolves `key` through `lookup`, translating a shared failure into this provider's error.
+    ///
+    /// Shared by the provider and its snapshot so neither reports the shared error directly or
+    /// diverges in how a real one is reported.
+    static func resolveThrough(
+        _ lookup: FrozenPropertyListLookup,
+        key: AbsoluteConfigKey,
+        type: ConfigType
+    ) throws -> LookupResult {
+        do {
+            return try lookup.value(forKey: key, type: type)
+        } catch let failure as FrozenLookupError {
+            // A cyclic or otherwise malformed graph and a wrong-typed value both surface as the
+            // existing public ``Error/typeMismatch(key:expected:actual:)``: S3 already allows
+            // that case for unusable input and no new public case is warranted. The metatype is
+            // the real one the freeze recorded, not a reconstructed name or `Any.self`.
+            let sourceType: Any.Type
+            switch failure {
+            case .typeMismatch(let type): sourceType = type
+            case .malformedBranch(let type): sourceType = type
+            }
+            throw Error.typeMismatch(
+                key: FrozenPropertyListLookup.encode(key),
+                expected: type,
+                actual: sourceType
+            )
+        }
     }
 
     public func watchValue<Return>(
@@ -103,133 +169,40 @@ public struct XcodeConfigProvider: ConfigProvider {
         updatesHandler: nonisolated(nonsending) (
             _ updates: ConfigUpdatesAsyncSequence<Result<LookupResult, any Swift.Error>, Never>
         ) async throws -> Return
-    ) async throws -> Return where Return : ~Copyable {
+    ) async throws -> Return where Return: ~Copyable {
         try await watchValueFromValue(forKey: key, type: type, updatesHandler: updatesHandler)
     }
 
     public func snapshot() -> any ConfigSnapshot {
-        Snapshot(storage: Snapshot.Storage(values: source.infoDictionary), secretKeys: secretKeys)
+        Snapshot(lookup: lookup)
     }
 
     public func watchSnapshot<Return>(
-        updatesHandler: nonisolated(nonsending) (_ updates: ConfigUpdatesAsyncSequence<any ConfigSnapshot, Never>) async throws -> Return
-    ) async throws -> Return where Return : ~Copyable {
+        updatesHandler: nonisolated(nonsending) (
+            _ updates: ConfigUpdatesAsyncSequence<any ConfigSnapshot, Never>
+        ) async throws -> Return
+    ) async throws -> Return where Return: ~Copyable {
         try await watchSnapshotFromSnapshot(updatesHandler: updatesHandler)
-    }
-
-    private func lookupValue(forKey key: AbsoluteConfigKey, type: ConfigType) throws -> LookupResult {
-        let encodedKey = XcodeConfigProvider.encodeKey(key)
-        guard let object = source.value(for: encodedKey) else {
-            return .init(encodedKey: encodedKey, value: nil)
-        }
-        let configValue = try XcodeConfigProvider.decode(
-            object,
-            expectedType: type,
-            isSecret: secretKeys.contains(encodedKey),
-            encodedKey: encodedKey
-        )
-        return .init(encodedKey: encodedKey, value: configValue)
-    }
-
-    private static func encodeKey(_ key: AbsoluteConfigKey) -> String {
-        key.components.joined(separator: ".")
-    }
-
-    private static func decode(
-        _ object: Any,
-        expectedType: ConfigType,
-        isSecret: Bool,
-        encodedKey: String
-    ) throws -> ConfigValue {
-        let content: ConfigContent
-        switch expectedType {
-        case .string:
-            guard let value = object as? String else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .string(value)
-        case .int:
-            guard let number = object as? NSNumber else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .int(number.intValue)
-        case .double:
-            guard let number = object as? NSNumber else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .double(number.doubleValue)
-        case .bool:
-            guard let number = object as? NSNumber else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .bool(number.boolValue)
-        case .bytes, .byteChunkArray:
-            try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-        case .stringArray:
-            guard let array = object as? [String] else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .stringArray(array)
-        case .intArray:
-            guard let array = object as? [NSNumber] else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .intArray(array.map(\.intValue))
-        case .doubleArray:
-            guard let array = object as? [NSNumber] else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .doubleArray(array.map(\.doubleValue))
-        case .boolArray:
-            guard let array = object as? [NSNumber] else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .boolArray(array.map(\.boolValue))
-        }
-        return ConfigValue(content, isSecret: isSecret)
-    }
-
-    private static func throwMismatch(
-        encodedKey: String,
-        expected: ConfigType,
-        actual: Any
-    ) throws -> Never {
-        throw Error.typeMismatch(key: encodedKey, expected: expected, actual: Swift.type(of: actual))
     }
 }
 
 extension XcodeConfigProvider {
+    /// A point-in-time view over the same frozen tree and lookup the provider holds.
+    ///
+    /// No source-availability error exists here because a bundle with no build settings simply
+    /// yields no values — which is the same observable outcome as an absent key, and inventing a
+    /// distinct error for it would grow the public error surface without a source-derived need.
     struct Snapshot: ConfigSnapshot {
-        final class Storage: @unchecked Sendable {
-            let values: [String: Any]
-
-            init(values: [String: Any]) {
-                self.values = values
-            }
-        }
-
         let providerName: String = "XcodeConfigProvider"
-        private let storage: Storage
-        private let secretKeys: Set<String>
 
-        init(storage: Storage, secretKeys: Set<String>) {
-            self.storage = storage
-            self.secretKeys = secretKeys
+        private let lookup: FrozenPropertyListLookup
+
+        init(lookup: FrozenPropertyListLookup) {
+            self.lookup = lookup
         }
 
         func value(forKey key: AbsoluteConfigKey, type: ConfigType) throws -> LookupResult {
-            let encodedKey = XcodeConfigProvider.encodeKey(key)
-            guard let object = storage.values[encodedKey] else {
-                return .init(encodedKey: encodedKey, value: nil)
-            }
-            let configValue = try XcodeConfigProvider.decode(
-                object,
-                expectedType: type,
-                isSecret: secretKeys.contains(encodedKey),
-                encodedKey: encodedKey
-            )
-            return .init(encodedKey: encodedKey, value: configValue)
+            try XcodeConfigProvider.resolveThrough(lookup, key: key, type: type)
         }
     }
 }
-

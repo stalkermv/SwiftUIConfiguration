@@ -74,16 +74,18 @@ struct ConfigurationTestFixtureTests {
         #expect(fixture.reader.bool(forKey: "deep.config") == nil)
     }
 
-    @Test("Reference identity is stable and caller controlled")
+    @Test("Reference identity is the fixture's own and is stable across access")
     func referenceIdentityStability() {
-        let customID = UUID(uuidString: "12345678-1234-5678-1234-567812345678")!
-        let fixture = ConfigurationTestFixture(referenceID: customID)
+        let fixture = ConfigurationTestFixture()
 
-        #expect(fixture.reference.id == customID)
+        // The fixture owns exactly one reference and hands out the same one every time, so
+        // repeated installs reconcile against the same subscription contract.
+        #expect(fixture.reference === fixture.reference)
 
+        // Disjoint fixtures stay independent: distinct instances must not share a contract.
         let fixtureA = ConfigurationTestFixture()
         let fixtureB = ConfigurationTestFixture()
-        #expect(fixtureA.reference.id != fixtureB.reference.id)
+        #expect(fixtureA.reference !== fixtureB.reference)
     }
 
     @Test("Deterministic watcher receives initial emission and subsequent update without sleeps")
@@ -111,12 +113,11 @@ struct ConfigurationTestFixtureTests {
     @Test("Install modifier applies reader and context to view with conditional branches")
     @MainActor
     func viewInstallation() {
-        let customID = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!
         let fixture = ConfigurationTestFixture(
-            initialValues: ["feature.flag": ConfigValue(.bool(true), isSecret: false)],
-            referenceID: customID
+            initialValues: ["feature.flag": ConfigValue(.bool(true), isSecret: false)]
         )
 
+        let reference = fixture.reference
         let contentView = ConditionalContentView(showDetail: true)
         let installedWithDefaultContext = fixture.install(contentView)
         _ = installedWithDefaultContext
@@ -126,22 +127,21 @@ struct ConfigurationTestFixtureTests {
         _ = installedWithCustomContext
 
         // Repeated install calls reuse the same reference identity
-        #expect(fixture.reference.id == customID)
+        #expect(fixture.reference === reference)
     }
 
     @Test("View configurationTestFixture convenience forwards to install and preserves identity")
     @MainActor
     func viewConvenienceForwarding() {
-        let customID = UUID(uuidString: "99999999-8888-7777-6666-555555555555")!
         let fixture = ConfigurationTestFixture(
-            initialValues: ["theme": ConfigValue(.string("dark"), isSecret: false)],
-            referenceID: customID
+            initialValues: ["theme": ConfigValue(.string("dark"), isSecret: false)]
         )
 
+        let reference = fixture.reference
         let view = Text("Test View")
             .configurationTestFixture(fixture, context: ["mode": .string("preview")])
         _ = view
 
-        #expect(fixture.reference.id == customID)
+        #expect(fixture.reference === reference)
     }
 }

@@ -9,16 +9,20 @@ import SwiftUI
 
 /// A property wrapper that reads configuration values from the environment and subscribes to live updates.
 ///
-/// Use `@Configuration` with a key path on `ConfigurationValues` or a `ConfigurationKey` descriptor to access configuration values in your SwiftUI views:
+/// Use `@Configuration` with a key path on `ConfigurationValues` to read a declared entry:
 /// ```swift
 /// struct ContentView: View {
-///     @Configuration(\.apiEndpoint) var endpoint: URL
+///     @Configuration(\.apiEndpoint) var endpoint
 ///
 ///     var body: some View {
 ///         Text("Endpoint: \(endpoint.absoluteString)")
 ///     }
 /// }
 /// ```
+///
+/// The value type is inferred from the key path, so it is declared once — on the key.
+/// The wrapper can also be built directly from a descriptor:
+///
 /// Access additional metadata such as lifecycle phase and errors using the projected value:
 /// ```swift
 /// struct StatusView: View {
@@ -36,7 +40,7 @@ import SwiftUI
 public struct Configuration<Value: Sendable>: @preconcurrency DynamicProperty {
     private let key: ConfigurationKey<Value>
     @Environment(\.configurationEnvironment) private var environment
-    @StateObject private var storage: _ConfigurationStorage<Value>
+    @State private var storage: ConfigurationStorage<Value>
 
     /// Creates a property wrapper bound to the configuration key descriptor located at the given key path.
     ///
@@ -55,7 +59,7 @@ public struct Configuration<Value: Sendable>: @preconcurrency DynamicProperty {
     /// - Parameter key: The typed configuration key descriptor.
     public init(_ key: ConfigurationKey<Value>) {
         self.key = key
-        self._storage = StateObject(wrappedValue: _ConfigurationStorage(defaultValue: key.defaultValue))
+        self._storage = State(initialValue: ConfigurationStorage(defaultValue: key.defaultValue))
     }
 
     /// The current configuration value, falling back to the declared default before live emissions.

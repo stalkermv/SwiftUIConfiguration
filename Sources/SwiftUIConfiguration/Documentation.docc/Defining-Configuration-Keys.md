@@ -4,31 +4,46 @@ Create type-safe configuration key declarations for your application.
 
 ## Overview
 
-In SwiftUIConfiguration, configuration entries are declared on `ConfigurationValues` using the `@ConfigurationEntry` macro. The macro derives the appropriate `ConfigurationValueBinding` witness from the declared type and produces a `ConfigurationKey<Value>` descriptor that is consumed with a typed key path.
+In SwiftUIConfiguration, configuration entries are declared on `ConfigurationValues` using the
+`@ConfigurationEntry` macro. The macro preserves the property's typed descriptor initializer in a
+stable private peer and exposes that `ConfigurationKey<Value>` through a typed key path. Swift's
+type checker selects the appropriate `ConfigurationValueBinding` witness from the initializer and
+declared value type.
 
 ### Declaring Entries with `@ConfigurationEntry`
 
-Extend `ConfigurationValues` and apply `@ConfigurationEntry`:
+Extend `ConfigurationValues` and apply the argument-free `@ConfigurationEntry` macro. The
+property's typed initializer is the single declaration of its upstream key, default, flags, and
+binding:
 
 ```swift
 import Foundation
 import SwiftUIConfiguration
 
 extension ConfigurationValues {
-    @ConfigurationEntry("api.endpoint", default: "https://api.example.com")
-    public var apiEndpoint: ConfigurationKey<String>
+    @ConfigurationEntry
+    public var apiEndpoint: ConfigurationKey<String> = .init(
+        "api.endpoint",
+        default: "https://api.example.com"
+    )
 
-    @ConfigurationEntry("server.port", default: 8080)
-    public var port: ConfigurationKey<Int>
+    @ConfigurationEntry
+    public var port: ConfigurationKey<Int> = .init("server.port", default: 8080)
 
-    @ConfigurationEntry("features.betaEnabled", default: false)
-    public var betaEnabled: ConfigurationKey<Bool>
+    @ConfigurationEntry
+    public var betaEnabled: ConfigurationKey<Bool> = .init(
+        "features.betaEnabled",
+        default: false
+    )
 }
 ```
 
-### Binding Inference Matrix
+### Built-in Binding Selection
 
-When the `binding:` argument is omitted, `@ConfigurationEntry` automatically infers the built-in reader witness from the declared `ConfigurationKey<T>` type:
+When the `binding:` argument is omitted, the declared `ConfigurationKey<T>` type selects the
+built-in reader witness. Swift type-checks the initializer against that declared type, so type
+aliases, qualified types, enum shorthand, and empty collection literals keep their normal Swift
+context:
 
 | Declared Type `T` | Inferred Binding Witness |
 |---|---|
@@ -39,8 +54,6 @@ When the `binding:` argument is omitted, `@ConfigurationEntry` automatically inf
 | `[UInt8]`, `[[UInt8]]` | `.bytes`, `.byteChunkArray` |
 | `[UInt8]?`, `[[UInt8]]?` (or `Optional<...>`) | `.optionalBytes`, `.optionalByteChunkArray` |
 
-The syntax-only inference also recognizes module-qualified spellings for standard types, such as `Swift.Bool`, `Swift.String`, `Swift.Int`, `Swift.Double`, `Swift.Optional<String>`, `Swift.Array<String>`, `[Swift.String]`, `[Swift.UInt8]`, and `Swift.Array<Swift.Array<Swift.UInt8>>`.
-
 > **Note:** Array types with optional elements, such as `[String?]` or `[Int?]`, cannot be automatically inferred and require an explicit `binding:` argument.
 
 ### Optional Configuration Values
@@ -49,8 +62,11 @@ Optional configuration entries encode optionality directly in the `Configuration
 
 ```swift
 extension ConfigurationValues {
-    @ConfigurationEntry("api.optionalKey", default: nil)
-    public var optionalKey: ConfigurationKey<String?>
+    @ConfigurationEntry
+    public var optionalKey: ConfigurationKey<String?> = .init(
+        "api.optionalKey",
+        default: nil
+    )
 }
 ```
 
@@ -60,8 +76,12 @@ Mark sensitive configuration values with `isSecret: true`:
 
 ```swift
 extension ConfigurationValues {
-    @ConfigurationEntry("auth.privateKey", default: "", isSecret: true)
-    public var privateKey: ConfigurationKey<String>
+    @ConfigurationEntry
+    public var privateKey: ConfigurationKey<String> = .init(
+        "auth.privateKey",
+        default: "",
+        isSecret: true
+    )
 }
 ```
 
@@ -80,29 +100,27 @@ enum ServerEnvironment: String, Sendable {
 }
 
 extension ConfigurationValues {
-    @ConfigurationEntry(
+    @ConfigurationEntry
+    public var serverEnvironment: ConfigurationKey<ServerEnvironment> = .init(
         "server.environment",
         default: ServerEnvironment.staging,
-        binding: SwiftUIConfiguration.ConfigurationBindings.string(as: ServerEnvironment.self)
+        binding: .string(rawRepresentable: ServerEnvironment.self)
     )
-    public var serverEnvironment: ConfigurationKey<ServerEnvironment>
 
-    @ConfigurationEntry(
+    @ConfigurationEntry
+    public var apiURL: ConfigurationKey<URL> = .init(
         "api.url",
         default: URL(string: "https://example.com")!,
-        binding: SwiftUIConfiguration.ConfigurationBindings.string(as: URL.self)
+        binding: .string(as: URL.self)
     )
-    public var apiURL: ConfigurationKey<URL>
 }
 ```
 
-### Contextual Typing Caveat (`Any?`)
-
-The macro parameter is declared as `default: Any?` to accept arbitrary literals without losing type information in the expanded code. Because `Any?` does not supply contextual type information at the attribute call site, shorthand expressions must include explicit type annotations:
-
-- Use `ServerEnvironment.production` instead of `.production`
-- Use `[String]()` or `[] as [String]` instead of `[]` for empty collection literals
-- Use qualified binding factories such as `SwiftUIConfiguration.ConfigurationBindings.string(as: URL.self)`
+The macro does not parse or infer the initializer's spelling. The declaration's
+`ConfigurationKey<Value>` type and initializer are checked by Swift together, so normal contextual
+typing applies. Use an explicit conversion factory when the value is not one of the built-in
+reader types; choose `rawRepresentable:` for a `RawRepresentable` enum and `as:` for an
+`ExpressibleByConfigString` or `ExpressibleByConfigInt` conversion.
 
 ### Manual Descriptor Escape Hatch
 
@@ -112,7 +130,7 @@ For dynamic descriptors, code generators, or custom test harnesses, you can stil
 let manualKey = ConfigurationKey(
     ConfigKey("api.customEndpoint"),
     default: "https://custom.example.com",
-    binding: ConfigurationBindings.string
+    binding: .string
 )
 ```
 
@@ -120,10 +138,8 @@ let manualKey = ConfigurationKey(
 
 ### Declarations
 - ``ConfigurationValues``
-- ``ConfigurationEntry(_:default:isSecret:binding:)``
+- ``ConfigurationEntry()``
 
 ### Types
 - ``ConfigurationKey``
 - ``ConfigurationValueBinding``
-- ``ConfigurationBindings``
-- ``ConfigurationValuePolicy``

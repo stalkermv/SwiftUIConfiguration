@@ -3,348 +3,239 @@
 //  SwiftUIConfigurationMacros
 //
 
-import SwiftCompilerPlugin
-import SwiftDiagnostics
 import SwiftSyntax
 import SwiftSyntaxMacros
 
-@main
-struct SwiftUIConfigurationPlugin: CompilerPlugin {
-    let providingMacros: [Macro.Type] = [
-        ConfigurationEntryMacro.self
-    ]
-}
+/// Declares one configuration entry on `ConfigurationValues`.
+///
+/// The declaration carries everything the descriptor needs — key, default, secret flag, and
+/// binding — in its own explicitly typed initializer:
+///
+/// ```swift
+/// extension ConfigurationValues {
+///     @ConfigurationEntry
+///     public var apiTimeout: ConfigurationKey<Int> = .init("api.timeout", default: 30)
+/// }
+/// ```
+///
+/// Expansion moves that initializer into one private static peer and turns the property into a
+/// computed getter over the peer, so every read returns the same descriptor instance. Nothing is
+/// inferred from the initializer's spelling: type aliases, qualified types, enum shorthands and
+/// empty collection literals are resolved by Swift, not by parsing the value.
+public struct ConfigurationEntryMacro: PeerMacro, AccessorMacro {
+    /// The name prefix S3 fixes for the generated descriptor peer.
+    static let peerPrefix = "__ConfigurationKey_"
 
-struct ConfigurationEntryDiagnostic: DiagnosticMessage {
-    let message: String
-    let diagnosticID: MessageID
-    let severity: DiagnosticSeverity
+    public static func expansion(
+        of node: AttributeSyntax,
+        providingPeersOf declaration: some DeclSyntaxProtocol,
+        in context: some MacroExpansionContext
+    ) throws -> [DeclSyntax] {
+        // This role reports: it is the one that can explain a rejected declaration once.
+        guard let parsed = ParsedConfigurationEntry(declaration, in: context) else {
+            return []
+        }
 
-    init(message: String, id: String, severity: DiagnosticSeverity = .error) {
-        self.message = message
-        self.diagnosticID = MessageID(domain: "SwiftUIConfigurationMacros", id: id)
-        self.severity = severity
+        let storageAttributes = parsed.storageAttributes.map { "\($0)\n" }.joined()
+        return [
+            """
+            \(raw: storageAttributes)private static let \(raw: parsed.peerName): \(raw: parsed.descriptorType) = \(raw: parsed.descriptorInitializer)
+            """
+        ]
     }
-}
 
-public struct ConfigurationEntryMacro: AccessorMacro {
     public static func expansion(
         of node: AttributeSyntax,
         providingAccessorsOf declaration: some DeclSyntaxProtocol,
         in context: some MacroExpansionContext
     ) throws -> [AccessorDeclSyntax] {
+        // Validation is the same as the peer role's, but silent here: both roles expand for one
+        // attribute, so diagnosing in both would double every message.
+        guard let parsed = ParsedConfigurationEntry(declaration, in: context, reporting: false) else {
+            // No getter. Referring to a peer that was never generated would not compile, and the
+            // peer role has already explained why the declaration was rejected.
+            return []
+        }
+
+        return [
+            """
+            get {
+                Self.\(raw: parsed.peerName)
+            }
+            """
+        ]
+    }
+}
+
+/// A validated `@ConfigurationEntry` declaration, or nothing.
+///
+/// Validation lives here rather than in a separate parser type because a parsed entry is the only
+/// thing an expansion needs: there is no second operation for a namespace to host. Constructing
+/// one *is* the validation, so no caller can obtain expansion inputs without having run every
+/// check.
+///
+/// One failure is deliberately *not* diagnosed here. `MacroExpansionContext.lexicalContext`
+/// supplies the enclosing declarations, but with their member lists stripped out — so the macro
+/// can see that it sits inside a generic type, and can reject that, while it cannot see that a
+/// sibling member already uses the generated peer name. Detecting that collision is the
+/// compiler's job, because the collision can equally come from another file, which no macro
+/// role can see. Diagnosing it from partial evidence would risk rejecting a valid declaration.
+///
+/// - Parameter reporting: Whether this initializer emits diagnostics. The peer role passes `true`
+///   and reports once; the accessor role passes `false`, because diagnosing there as well would
+///   double every message for a declaration that only failed once.
+struct ParsedConfigurationEntry {
+    /// The property's name, used to derive the peer name.
+    let propertyName: String
+    /// The declared descriptor type, copied verbatim.
+    let descriptorType: String
+    /// The declared initializer, copied verbatim.
+    let descriptorInitializer: String
+    /// Standard declaration attributes whose semantics apply to the generated storage peer.
+    let storageAttributes: [String]
+
+    /// The name of the private static peer that owns the single descriptor instance.
+    var peerName: String {
+        "\(ConfigurationEntryMacro.peerPrefix)\(propertyName)"
+    }
+
+    init?(
+        _ declaration: some DeclSyntaxProtocol,
+        in context: some MacroExpansionContext,
+        reporting: Bool = true
+    ) {
+        func reject(_ diagnostic: ConfigurationEntryDiagnostic, _ node: some SyntaxProtocol) {
+            guard reporting else { return }
+            diagnostic.emit(node, in: context)
+        }
+
         guard let varDecl = declaration.as(VariableDeclSyntax.self) else {
-            context.diagnose(Diagnostic(
-                node: Syntax(declaration),
-                message: ConfigurationEntryDiagnostic(
-                    message: "@ConfigurationEntry can only be applied to 'var' properties",
-                    id: "notAVariable"
-                )
-            ))
-            return []
-        }
-
-        if varDecl.bindingSpecifier.text != "var" {
-            context.diagnose(Diagnostic(
-                node: Syntax(varDecl.bindingSpecifier),
-                message: ConfigurationEntryDiagnostic(
-                    message: "@ConfigurationEntry can only be applied to 'var' properties",
-                    id: "notAVar"
-                )
-            ))
-            return []
-        }
-
-        if varDecl.modifiers.contains(where: { $0.name.text == "static" || $0.name.text == "class" }) {
-            context.diagnose(Diagnostic(
-                node: Syntax(varDecl.modifiers),
-                message: ConfigurationEntryDiagnostic(
-                    message: "@ConfigurationEntry cannot be applied to static properties",
-                    id: "staticProperty"
-                )
-            ))
-            return []
-        }
-
-        guard varDecl.bindings.count == 1, let binding = varDecl.bindings.first else {
-            context.diagnose(Diagnostic(
-                node: Syntax(varDecl.bindings),
-                message: ConfigurationEntryDiagnostic(
-                    message: "@ConfigurationEntry requires a single variable declaration",
-                    id: "multipleBindings"
-                )
-            ))
-            return []
-        }
-
-        if let initializer = binding.initializer {
-            context.diagnose(Diagnostic(
-                node: Syntax(initializer),
-                message: ConfigurationEntryDiagnostic(
-                    message: "@ConfigurationEntry properties must not have an initial value",
-                    id: "hasInitializer"
-                )
-            ))
-            return []
-        }
-
-        guard let typeAnnotation = binding.typeAnnotation else {
-            context.diagnose(Diagnostic(
-                node: Syntax(binding),
-                message: ConfigurationEntryDiagnostic(
-                    message: "@ConfigurationEntry requires an explicit type annotation",
-                    id: "missingTypeAnnotation"
-                )
-            ))
-            return []
-        }
-
-        guard let valueType = extractGenericValueType(from: typeAnnotation.type) else {
-            context.diagnose(Diagnostic(
-                node: Syntax(typeAnnotation.type),
-                message: ConfigurationEntryDiagnostic(
-                    message: "@ConfigurationEntry property type must be 'ConfigurationKey<...>'",
-                    id: "invalidPropertyType"
-                )
-            ))
-            return []
-        }
-
-        guard case .argumentList(let arguments) = node.arguments, !arguments.isEmpty else {
-            context.diagnose(Diagnostic(
-                node: Syntax(node),
-                message: ConfigurationEntryDiagnostic(
-                    message: "@ConfigurationEntry requires a key and 'default:' argument",
-                    id: "missingArguments"
-                )
-            ))
-            return []
-        }
-
-        guard let keyArg = arguments.first,
-              let stringLiteral = keyArg.expression.as(StringLiteralExprSyntax.self),
-              !stringLiteral.segments.contains(where: { $0.is(ExpressionSegmentSyntax.self) }) else {
-            let errorNode = arguments.first.map { Syntax($0.expression) } ?? Syntax(node)
-            context.diagnose(Diagnostic(
-                node: errorNode,
-                message: ConfigurationEntryDiagnostic(
-                    message: "@ConfigurationEntry requires a string literal key",
-                    id: "nonLiteralKey"
-                )
-            ))
-            return []
-        }
-
-        let keyExpr = keyArg.expression.trimmed
-
-        guard let defaultArg = arguments.first(where: { $0.label?.text == "default" }) else {
-            context.diagnose(Diagnostic(
-                node: Syntax(node),
-                message: ConfigurationEntryDiagnostic(
-                    message: "@ConfigurationEntry requires a 'default:' argument",
-                    id: "missingDefaultArgument"
-                )
-            ))
-            return []
-        }
-
-        let defaultExpr = defaultArg.expression.trimmed
-
-        let isSecretArg = arguments.first(where: { $0.label?.text == "isSecret" })
-        let isSecretExpr = isSecretArg?.expression.trimmed.description ?? "false"
-
-        let bindingArg = arguments.first(where: { $0.label?.text == "binding" })
-        let bindingExprString: String
-
-        if let explicitBinding = bindingArg?.expression.trimmed {
-            bindingExprString = explicitBinding.description
-        } else if let inferredWitness = inferBindingWitness(for: valueType) {
-            bindingExprString = "SwiftUIConfiguration.ConfigurationBindings.\(inferredWitness)"
-        } else {
-            context.diagnose(Diagnostic(
-                node: Syntax(typeAnnotation.type),
-                message: ConfigurationEntryDiagnostic(
-                    message: "@ConfigurationEntry cannot infer binding for type '\(valueType.trimmedDescription)'; specify an explicit 'binding:' argument",
-                    id: "unsupportedTypeWithoutBinding"
-                )
-            ))
-            return []
-        }
-
-        let accessor: AccessorDeclSyntax = """
-        get {
-            SwiftUIConfiguration.ConfigurationKey(
-                ConfigKey(\(keyExpr)),
-                default: \(defaultExpr),
-                isSecret: \(raw: isSecretExpr),
-                binding: \(raw: bindingExprString)
-            )
-        }
-        """
-
-        return [accessor]
-    }
-
-    private static func extractGenericValueType(from type: TypeSyntax) -> TypeSyntax? {
-        let trimmed = type.trimmed
-        if let ident = trimmed.as(IdentifierTypeSyntax.self) {
-            if ident.name.text == "ConfigurationKey",
-               let args = ident.genericArgumentClause?.arguments,
-               args.count == 1,
-               let first = args.first,
-               case .type(let argType) = first.argument {
-                return argType.trimmed
-            }
-        }
-        if let member = trimmed.as(MemberTypeSyntax.self) {
-            if member.name.text == "ConfigurationKey",
-               let args = member.genericArgumentClause?.arguments,
-               args.count == 1,
-               let first = args.first,
-               case .type(let argType) = first.argument {
-                return argType.trimmed
-            }
-        }
-        return nil
-    }
-
-    private static func inferBindingWitness(for type: TypeSyntax) -> String? {
-        let (nonOptType, isOuterOptional) = unwrapOptional(type)
-
-        if let scalar = isSimpleScalar(nonOptType) {
-            switch scalar {
-            case "String":
-                return isOuterOptional ? "optionalString" : "string"
-            case "Int":
-                return isOuterOptional ? "optionalInt" : "int"
-            case "Double":
-                return isOuterOptional ? "optionalDouble" : "double"
-            case "Bool":
-                return isOuterOptional ? "optionalBool" : "bool"
-            default:
-                return nil
-            }
-        }
-
-        let (elemType, isArray) = unwrapArray(nonOptType)
-        if isArray {
-            let (_, isElemOpt) = unwrapOptional(elemType)
-            if isElemOpt {
-                return nil
-            }
-
-            if let scalar = isSimpleScalar(elemType) {
-                switch scalar {
-                case "String":
-                    return isOuterOptional ? "optionalStringArray" : "stringArray"
-                case "Int":
-                    return isOuterOptional ? "optionalIntArray" : "intArray"
-                case "Double":
-                    return isOuterOptional ? "optionalDoubleArray" : "doubleArray"
-                case "Bool":
-                    return isOuterOptional ? "optionalBoolArray" : "boolArray"
-                default:
-                    return nil
-                }
-            }
-
-            if isUInt8(elemType) {
-                return isOuterOptional ? "optionalBytes" : "bytes"
-            }
-
-            let (innerElemType, isInnerArray) = unwrapArray(elemType)
-            if isInnerArray {
-                let (_, isInnerElemOpt) = unwrapOptional(innerElemType)
-                if isInnerElemOpt {
-                    return nil
-                }
-                if isUInt8(innerElemType) {
-                    return isOuterOptional ? "optionalByteChunkArray" : "byteChunkArray"
-                }
-            }
-
+            reject(.notAVariable, Syntax(declaration))
             return nil
         }
 
+        guard varDecl.bindingSpecifier.text == "var" else {
+            reject(.notAVariable, Syntax(varDecl.bindingSpecifier))
+            return nil
+        }
+
+        if let modifier = varDecl.modifiers.first(where: Self.isForbiddenModifier) {
+            if reporting {
+                ConfigurationEntryDiagnostic.unsupportedModifier.emit(
+                    Syntax(varDecl.modifiers),
+                    modifier: modifier.name.text,
+                    in: context
+                )
+            }
+            return nil
+        }
+
+        guard varDecl.bindings.count == 1, let binding = varDecl.bindings.first else {
+            reject(.multipleBindings, Syntax(varDecl.bindings))
+            return nil
+        }
+
+        if let accessorBlock = binding.accessorBlock {
+            reject(.existingAccessor, Syntax(accessorBlock))
+            return nil
+        }
+
+        guard let initializer = binding.initializer else {
+            reject(.missingInitializer, Syntax(binding))
+            return nil
+        }
+
+        guard let typeAnnotation = binding.typeAnnotation else {
+            reject(.missingTypeAnnotation, Syntax(binding))
+            return nil
+        }
+
+        guard Self.isConfigurationKeyType(typeAnnotation.type) else {
+            reject(.wrongPropertyType, Syntax(typeAnnotation.type))
+            return nil
+        }
+
+        // The descriptor peer is a static stored property, and Swift rejects those inside a
+        // generic type. `lexicalContext` carries each enclosing declaration with its members
+        // stripped, which is exactly enough: the generic parameter clause survives.
+        if let generic = Self.enclosingGenericParameterClause(in: context) {
+            reject(.unsupportedEnclosingContext, Syntax(generic))
+            return nil
+        }
+
+        self.propertyName = binding.pattern.trimmedDescription
+        self.descriptorType = typeAnnotation.type.trimmed.description
+        self.descriptorInitializer = initializer.value.trimmed.description
+        self.storageAttributes = varDecl.attributes.compactMap(Self.storageAttribute)
+    }
+
+    /// The generic parameter clause of the nearest enclosing type declaration, if it has one.
+    ///
+    /// `lexicalContext` is ordered innermost-first, so the first type declaration carrying a
+    /// generic parameter clause is the one that makes the expansion illegal. Function, closure,
+    /// extension and property contexts in the same list are skipped: none of them can make a
+    /// static stored property illegal on their own.
+    private static func enclosingGenericParameterClause(
+        in context: some MacroExpansionContext
+    ) -> GenericParameterClauseSyntax? {
+        for entry in context.lexicalContext {
+            // Each declaration kind spells the clause on its own node type, so they are read
+            // one by one. Struct, class, enum and actor all reject a static stored property
+            // inside a generic clause, which is exactly this check.
+            if let typeDecl = entry.as(StructDeclSyntax.self),
+                let clause = typeDecl.genericParameterClause
+            {
+                return clause
+            }
+            if let typeDecl = entry.as(ClassDeclSyntax.self),
+                let clause = typeDecl.genericParameterClause
+            {
+                return clause
+            }
+            if let typeDecl = entry.as(EnumDeclSyntax.self),
+                let clause = typeDecl.genericParameterClause
+            {
+                return clause
+            }
+            if let typeDecl = entry.as(ActorDeclSyntax.self),
+                let clause = typeDecl.genericParameterClause
+            {
+                return clause
+            }
+        }
         return nil
     }
 
-    private static func unwrapOptional(_ type: TypeSyntax) -> (wrapped: TypeSyntax, isOptional: Bool) {
-        let trimmed = type.trimmed
-        if let opt = trimmed.as(OptionalTypeSyntax.self) {
-            return (opt.wrappedType.trimmed, true)
-        }
-        if let ident = trimmed.as(IdentifierTypeSyntax.self),
-           ident.name.text == "Optional",
-           let args = ident.genericArgumentClause?.arguments,
-           args.count == 1,
-           let first = args.first,
-           case .type(let argType) = first.argument {
-            return (argType.trimmed, true)
-        }
-        if let member = trimmed.as(MemberTypeSyntax.self),
-           member.name.text == "Optional",
-           let args = member.genericArgumentClause?.arguments,
-           args.count == 1,
-           let first = args.first,
-           case .type(let argType) = first.argument {
-            return (argType.trimmed, true)
-        }
-        return (trimmed, false)
+    /// Modifiers the macro cannot honour on a descriptor property.
+    ///
+    /// `static` and `class` would move the descriptor off the instance; `lazy` conflicts with
+    /// the generated computed property; `weak` and `unowned` are meaningless on a computed key.
+    private static func isForbiddenModifier(_ modifier: DeclModifierSyntax) -> Bool {
+        ["static", "class", "lazy", "weak", "unowned"].contains(modifier.name.text)
     }
 
-    private static func unwrapArray(_ type: TypeSyntax) -> (element: TypeSyntax, isArray: Bool) {
-        let trimmed = type.trimmed
-        if let arr = trimmed.as(ArrayTypeSyntax.self) {
-            return (arr.element.trimmed, true)
-        }
-        if let ident = trimmed.as(IdentifierTypeSyntax.self),
-           ident.name.text == "Array",
-           let args = ident.genericArgumentClause?.arguments,
-           args.count == 1,
-           let first = args.first,
-           case .type(let argType) = first.argument {
-            return (argType.trimmed, true)
-        }
-        if let member = trimmed.as(MemberTypeSyntax.self),
-           member.name.text == "Array",
-           let args = member.genericArgumentClause?.arguments,
-           args.count == 1,
-           let first = args.first,
-           case .type(let argType) = first.argument {
-            return (argType.trimmed, true)
-        }
-        return (trimmed, false)
+    /// Returns a standard declaration attribute that must also guard generated storage.
+    private static func storageAttribute(_ element: AttributeListSyntax.Element) -> String? {
+        guard case .attribute(let attribute) = element else { return nil }
+        let name = attribute.attributeName.trimmedDescription
+        guard name == "available" || name == "MainActor" else { return nil }
+        return attribute.trimmedDescription
     }
 
-    private static func isSimpleScalar(_ type: TypeSyntax) -> String? {
+    /// Whether the annotation is a `ConfigurationKey<Value>`, spelled with or without a module
+    /// prefix.
+    ///
+    /// Only the base name is inspected: a qualified spelling names the same type, and the generic
+    /// argument is deliberately not examined so type aliases stay opaque.
+    private static func isConfigurationKeyType(_ type: TypeSyntax) -> Bool {
         let trimmed = type.trimmed
-        if let ident = trimmed.as(IdentifierTypeSyntax.self),
-           ident.genericArgumentClause == nil {
-            let name = ident.name.text
-            if ["String", "Int", "Double", "Bool"].contains(name) {
-                return name
-            }
+        if let identifier = trimmed.as(IdentifierTypeSyntax.self) {
+            return identifier.name.text == "ConfigurationKey"
+                && identifier.genericArgumentClause?.arguments.count == 1
         }
-        if let member = trimmed.as(MemberTypeSyntax.self),
-           member.genericArgumentClause == nil {
-            let name = member.name.text
-            if ["String", "Int", "Double", "Bool"].contains(name) {
-                return name
-            }
-        }
-        return nil
-    }
-
-    private static func isUInt8(_ type: TypeSyntax) -> Bool {
-        let trimmed = type.trimmed
-        if let ident = trimmed.as(IdentifierTypeSyntax.self),
-           ident.genericArgumentClause == nil {
-            return ident.name.text == "UInt8"
-        }
-        if let member = trimmed.as(MemberTypeSyntax.self),
-           member.genericArgumentClause == nil {
-            return member.name.text == "UInt8"
+        if let member = trimmed.as(MemberTypeSyntax.self) {
+            return member.name.text == "ConfigurationKey"
+                && member.genericArgumentClause?.arguments.count == 1
         }
         return false
     }

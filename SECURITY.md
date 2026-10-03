@@ -15,10 +15,12 @@ Found a security issue? Please let me know!
 Mark sensitive values as secrets:
 
 ```swift
-struct APIKeyKey: ConfigurationKey {
-    static let name = "API_KEY"
-    static let defaultValue = ""
-    static let isSecret = true  // Redacted in logs
+import SwiftUIConfiguration
+
+extension ConfigurationValues {
+    @ConfigurationEntry
+    public var apiKey: ConfigurationKey<String> =
+        .init("API_KEY", default: "", isSecret: true)
 }
 ```
 

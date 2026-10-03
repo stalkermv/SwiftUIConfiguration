@@ -46,20 +46,10 @@ If something's unclear, just ask in the PR!
 SwiftUIConfiguration requires Swift 6.2+ and enforces strict concurrency checking across all modules:
 
 ```bash
-# 1. Resolve package dependencies
-swift package resolve
-
-# 2. Build the package
-swift build
-
-# 3. Build with strict concurrency checking
-swift build -Xswiftc -strict-concurrency=complete
-
-# 4. Run the test suite
-swift test
-
-# 5. Run tests with strict concurrency checking
-swift test -Xswiftc -strict-concurrency=complete
+# Resolve dependencies, build, and run the suite with strict concurrency checking.
+xcrun swift package resolve
+xcrun swift build -Xswiftc -strict-concurrency=complete
+xcrun swift test -Xswiftc -strict-concurrency=complete --parallel
 ```
 
 Ensure all tests pass and compile cleanly without concurrency warnings before opening a pull request.
@@ -77,4 +67,3 @@ By contributing, you agree your code will be under the MIT license (same as the 
 ---
 
 That's it! Keep it simple. Looking forward to your contributions! 🎉
-

@@ -6,60 +6,77 @@ on:
   pull_request:
     branches: [ main ]
 
+# Nothing in this workflow publishes: the package is built and tested, and nothing is uploaded
+# or released.
+env:
+  # Hosted CI stays on the minimum supported Swift 6.2 toolchain; Swift 6.4 is also verified
+  # locally without adding an unverified hosted matrix entry.
+  DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+
 jobs:
   test:
-    name: Test Swift ${{ matrix.swift-version }} on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    
-    strategy:
-      matrix:
-        os: [macos-15]
-        swift-version: ["6.2"]
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-      
-    - name: Setup Swift ${{ matrix.swift-version }}
-      uses: swift-actions/setup-swift@v2
-      with:
-        swift-version: ${{ matrix.swift-version }}
-        
-    - name: Swift version
-      run: swift --version
-      
-    - name: Resolve dependencies
-      run: swift package resolve
-      
-    - name: Build package
-      run: swift build
-
-    - name: Build package (strict concurrency)
-      run: swift build -Xswiftc -strict-concurrency=complete
-
-    - name: Run tests
-      run: swift test --parallel
-
-    - name: Run tests (strict concurrency)
-      run: swift test -Xswiftc -strict-concurrency=complete --parallel
-
-  package-compatibility:
-    name: Package Compatibility
+    # Keep the hosted job on the minimum supported toolchain while local validation also covers
+    # Swift 6.4.
+    name: Test (Swift 6.2, strict concurrency)
     runs-on: macos-15
-    
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-      
-    - name: Setup Swift
-      uses: swift-actions/setup-swift@v2
-      with:
-        swift-version: "6.2"
-        
-    - name: Check package compatibility
-      run: |
-        swift package resolve
-        swift build
-        swift package dump-package
-        swift package show-dependencies
+      - uses: actions/checkout@v4
 
+      - name: Record the selected toolchain
+        run: |
+          set -euo pipefail
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR"
+          xcodebuild -version
+          xcrun swift --version
+          xcrun swiftc -version
+
+      - name: Resolve, build, and test with strict concurrency
+        run: |
+          set -euo pipefail
+          xcrun swift package resolve
+          xcrun swift build -Xswiftc -strict-concurrency=complete
+          xcrun swift test -Xswiftc -strict-concurrency=complete --parallel
+
+  traits:
+    name: Traits (${{ matrix.trait }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every trait configuration the package supports, each with the supported CLI spelling:
+        # `--enable-all-traits`, `--disable-default-traits`, `--traits <name>`.
+        trait:
+          - default
+          - none
+          - JSON
+          - Logging
+          - Reloading
+          - CommandLineArguments
+          - YAML
+          - PropertyList
+          - all
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record the selected toolchain
+        run: |
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR"
+          xcodebuild -version
+          xcrun swift --version
+
+      - name: List the package traits
+        run: xcrun swift package show-traits
+
+      - name: Build and test this trait configuration
+        # `default` uses package defaults, `none` disables them, `all` explicitly enables every
+        # trait, and each named case selects one trait with defaults disabled.
+        run: |
+          set -euo pipefail
+          case "${{ matrix.trait }}" in
+            default) flags=() ;;
+            none)    flags=(--disable-default-traits) ;;
+            all)     flags=(--enable-all-traits) ;;
+            *)       flags=(--disable-default-traits --traits "${{ matrix.trait }}") ;;
+          esac
+          xcrun swift build --build-tests "${flags[@]}"
+          xcrun swift test --parallel "${flags[@]}"

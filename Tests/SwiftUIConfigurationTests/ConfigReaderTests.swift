@@ -5,6 +5,7 @@
 
 import Configuration
 import Testing
+
 @testable import SwiftUIConfiguration
 
 // MARK: - ConfigReader Basic Functionality Tests
@@ -15,7 +16,7 @@ struct ConfigReaderBasicTests {
         "TEST_STRING": "configured",
         "TEST_INT": 100,
         "TEST_DOUBLE": 2.71,
-        "TEST_BOOL": true
+        "TEST_BOOL": true,
     ])
 
     @Test("Reading configured string value")

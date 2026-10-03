@@ -6,42 +6,101 @@
 import Foundation
 import SwiftUIConfiguration
 
+// A cross-module fixture for the public `@ConfigurationEntry` macro and the public
+// `@Configuration` wrapper. It exists to prove both compile and behave as declared from a
+// module that sees only the package's public API.
+
 extension ConfigurationValues {
-    @ConfigurationEntry("fixture.string", default: "hello")
-    public var fixtureString: ConfigurationKey<String>
+    @ConfigurationEntry
+    public var fixtureString: ConfigurationKey<String> = .init("fixture.string", default: "hello")
 
-    @ConfigurationEntry("fixture.int", default: 42)
-    public var fixtureInt: ConfigurationKey<Int>
+    @ConfigurationEntry
+    public var fixtureInt: ConfigurationKey<Int> = .init("fixture.int", default: 42)
 
-    @ConfigurationEntry("fixture.optionalDouble", default: nil)
-    public var fixtureOptionalDouble: ConfigurationKey<Double?>
+    @ConfigurationEntry
+    public var fixtureOptionalDouble: ConfigurationKey<Double?> = .init(
+        "fixture.optionalDouble",
+        default: nil
+    )
 
-    @ConfigurationEntry("fixture.secretToken", default: "secret", isSecret: true)
-    public var fixtureSecretToken: ConfigurationKey<String>
+    @ConfigurationEntry
+    public var fixtureSecretToken: ConfigurationKey<String> = .init(
+        "fixture.secretToken",
+        default: "secret",
+        isSecret: true
+    )
 
-    @ConfigurationEntry("fixture.tags", default: ["a", "b"])
-    public var fixtureTags: ConfigurationKey<[String]>
+    @ConfigurationEntry
+    public var fixtureTags: ConfigurationKey<[String]> = .init("fixture.tags", default: ["a", "b"])
 
-    @ConfigurationEntry("fixture.qualifiedBool", default: true)
-    public var fixtureQualifiedBool: ConfigurationKey<Swift.Bool>
+    @ConfigurationEntry
+    public var fixtureQualifiedBool: ConfigurationKey<Swift.Bool> = .init(
+        "fixture.qualifiedBool",
+        default: true
+    )
 
-    @ConfigurationEntry(
+    @ConfigurationEntry
+    public var fixtureURL: ConfigurationKey<URL> = .init(
         "fixture.url",
         default: URL(string: "https://example.com")!,
-        binding: SwiftUIConfiguration.ConfigurationBindings.string(as: URL.self)
+        binding: .string(as: URL.self)
     )
-    public var fixtureURL: ConfigurationKey<URL>
+
+    @ConfigurationEntry
+    public var fixtureOptionalURL: ConfigurationKey<URL?> = .init(
+        "fixture.optionalURL",
+        default: nil,
+        binding: .optionalString(as: URL.self)
+    )
 }
 
+/// A public alias for a descriptor value type, proving the macro does not inspect `Value`.
+///
+/// The entry declares `ConfigurationKey<EndpointAlias>`; the alias is opaque to the macro and
+/// resolves through Swift.
+public typealias FixtureEndpointAlias = URL
+
+extension ConfigurationValues {
+    @ConfigurationEntry
+    public var fixtureAliasedURL: ConfigurationKey<FixtureEndpointAlias> = .init(
+        "fixture.aliasedURL",
+        default: URL(string: "https://alias.example.com")!,
+        binding: .string(as: URL.self)
+    )
+}
+
+/// An enum default written as a leading-dot shorthand, which only type-checks because the
+/// property's declared type supplies the context.
+public enum FixtureDisplayMode: String, Sendable {
+    case compact
+    case expanded
+}
+
+extension ConfigurationValues {
+    @ConfigurationEntry
+    public var fixtureMode: ConfigurationKey<FixtureDisplayMode> = .init(
+        "fixture.mode",
+        default: .compact,
+        binding: .string(rawRepresentable: FixtureDisplayMode.self)
+    )
+}
+
+/// A cross-module consumer that reads each declared entry through the public property wrapper.
+///
+/// No property here carries a type annotation: `ConfigurationKey<Value>` on the entry determines
+/// the consumer's type, so the type is written exactly once.
 @MainActor
 public struct FixtureConsumer {
-    @Configuration(\.fixtureString) public var stringValue: String
-    @Configuration(\.fixtureInt) public var intValue: Int
-    @Configuration(\.fixtureOptionalDouble) public var optionalDoubleValue: Double?
-    @Configuration(\.fixtureSecretToken) public var secretTokenValue: String
-    @Configuration(\.fixtureTags) public var tagsValue: [String]
-    @Configuration(\.fixtureQualifiedBool) public var qualifiedBoolValue: Bool
-    @Configuration(\.fixtureURL) public var urlValue: URL
+    @Configuration(\.fixtureString) public var stringValue
+    @Configuration(\.fixtureInt) public var intValue
+    @Configuration(\.fixtureOptionalDouble) public var optionalDoubleValue
+    @Configuration(\.fixtureSecretToken) public var secretTokenValue
+    @Configuration(\.fixtureTags) public var tagsValue
+    @Configuration(\.fixtureQualifiedBool) public var qualifiedBoolValue
+    @Configuration(\.fixtureURL) public var urlValue
+    @Configuration(\.fixtureOptionalURL) public var optionalURLValue
+    @Configuration(\.fixtureAliasedURL) public var aliasedURLValue
+    @Configuration(\.fixtureMode) public var modeValue
 
     public init() {}
 }

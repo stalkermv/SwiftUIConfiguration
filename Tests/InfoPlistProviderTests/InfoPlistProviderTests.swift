@@ -6,6 +6,7 @@
 
 import Foundation
 import Configuration
+import PropertyListConfiguration
 import Testing
 @testable import InfoPlistProvider
 
@@ -82,8 +83,10 @@ struct InfoPlistProviderValueTests {
             default:
                 Issue.record("Unexpected InfoPlistProvider error: \(error)")
             }
+            // The port is secret, so it must not appear in the message either way.
+            #expect(!String(describing: error).contains("8080"))
         } catch {
-            Issue.record("Unexpected error type: \(error)")
+            Issue.record("Expected InfoPlistProvider.Error.typeMismatch, got \(error)")
         }
     }
 

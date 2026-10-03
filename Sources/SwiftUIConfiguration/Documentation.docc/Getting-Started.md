@@ -71,11 +71,14 @@ import SwiftUI
 import SwiftUIConfiguration
 
 extension ConfigurationValues {
-    @ConfigurationEntry("api.endpoint", default: "https://api.default.com")
-    public var apiEndpoint: ConfigurationKey<String>
+    @ConfigurationEntry
+    public var apiEndpoint: ConfigurationKey<String> = .init(
+        "api.endpoint",
+        default: "https://api.default.com"
+    )
 
-    @ConfigurationEntry("api.timeout", default: 30)
-    public var apiTimeout: ConfigurationKey<Int>
+    @ConfigurationEntry
+    public var apiTimeout: ConfigurationKey<Int> = .init("api.timeout", default: 30)
 }
 
 struct ContentView: View {
@@ -106,10 +109,10 @@ struct ConfigStatusView: View {
             switch $endpoint.phase {
             case .initial:
                 Text("Using initial default")
-            case .live(let value, let updatedAt):
-                Text("Live updated: \(updatedAt.formatted())")
-            case .failed(let lastValue, let error):
-                Text("Error: \(error.localizedDescription) (current: \(lastValue))")
+            case .live:
+                Text("Live value: \($endpoint.value)")
+            case .failed(let error):
+                Text("Error: \(error.localizedDescription) (current: \($endpoint.value))")
                     .foregroundColor(.red)
             case .unavailable(let error):
                 Text("Reader unavailable: \(error == .missingReader ? "Missing Reader" : "Error")")
@@ -133,7 +136,7 @@ struct ConfigStatusView: View {
 
 ### Declaration and Values
 - ``ConfigurationValues``
-- ``ConfigurationEntry(_:default:isSecret:binding:)``
+- ``ConfigurationEntry()``
 
 ### Reading Configuration
 - ``Configuration``

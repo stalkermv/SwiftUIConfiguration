@@ -8,8 +8,11 @@
 /// Extend `ConfigurationValues` to declare configuration entries using the `@ConfigurationEntry` macro:
 /// ```swift
 /// extension ConfigurationValues {
-///     @ConfigurationEntry("features.new-checkout", default: false)
-///     public var newCheckout: ConfigurationKey<Bool>
+///     @ConfigurationEntry
+///     public var newCheckout: ConfigurationKey<Bool> = .init(
+///         "features.new-checkout",
+///         default: false
+///     )
 /// }
 /// ```
 public struct ConfigurationValues: Sendable {

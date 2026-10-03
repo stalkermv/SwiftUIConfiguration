@@ -8,19 +8,23 @@ import Foundation
 import SwiftUI
 
 /// An identity-bearing reference to an upstream `ConfigReader`.
+///
+/// The reference is the identity a subscription is keyed on, so its identity is the object's own:
+/// two references wrapping the same `ConfigReader` are different references, and two references
+/// wrapping different readers are different references. There is deliberately no caller-supplied
+/// identifier — a string or `UUID` discriminator would let two distinct readers compare equal, and
+/// an equal-looking comparison that kept a stale subscription alive is worse than a restart.
+///
+/// Keep one reference for as long as its subscriptions should live, typically as a property on
+/// the app or root owner.
 public final class ConfigurationReaderReference: Sendable {
     /// The wrapped configuration reader.
     public let reader: ConfigReader
-    /// A unique identifier representing the identity of this reader instance.
-    public let id: UUID
 
-    /// Creates a new configuration reader reference.
-    /// - Parameters:
-    ///   - reader: The upstream `ConfigReader`.
-    ///   - id: The stable unique identifier. Defaults to a new `UUID`.
-    public init(_ reader: ConfigReader, id: UUID = UUID()) {
+    /// Creates a configuration reader reference.
+    /// - Parameter reader: The upstream `ConfigReader` this reference stands for.
+    public init(_ reader: ConfigReader) {
         self.reader = reader
-        self.id = id
     }
 }
 
@@ -29,8 +33,18 @@ struct ConfigurationEnvironment: Sendable, Equatable {
     var reference: ConfigurationReaderReference?
     var context: ConfigurationContext = [:]
 
+    /// Compares by reader reference identity and by upstream context value equality.
+    ///
+    /// The reference is retained for the comparison so its `ObjectIdentifier` stays valid.
     static func == (lhs: ConfigurationEnvironment, rhs: ConfigurationEnvironment) -> Bool {
-        lhs.reference?.id == rhs.reference?.id && lhs.context == rhs.context
+        switch (lhs.reference, rhs.reference) {
+        case (nil, nil):
+            return lhs.context == rhs.context
+        case (let left?, let right?):
+            return left === right && lhs.context == rhs.context
+        default:
+            return false
+        }
     }
 }
 
@@ -56,6 +70,10 @@ extension View {
     }
 
     /// Merges contextual metadata into the configuration environment for this view hierarchy.
+    ///
+    /// Merging is additive and later declarations win, so a nested view can override one key
+    /// without restating the rest of its ancestors' context.
+    ///
     /// - Parameter context: The configuration context dictionary to merge.
     /// - Returns: A view configured with the merged context.
     public func configurationContext(_ context: ConfigurationContext) -> some View {

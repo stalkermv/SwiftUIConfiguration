@@ -7,6 +7,7 @@ import Configuration
 import Foundation
 import SwiftUI
 import Testing
+
 @testable import SwiftUIConfiguration
 
 private struct TestConfigView: View {

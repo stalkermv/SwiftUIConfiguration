@@ -7,6 +7,7 @@ import Configuration
 import Foundation
 import SwiftUI
 import Testing
+
 @testable import SwiftUIConfiguration
 
 // MARK: - Test Tags
@@ -59,6 +60,33 @@ struct TestExpressibleInt: ExpressibleByConfigInt, Sendable, Equatable {
     }
 }
 
+/// A type conforming to both conversion protocols, each of which converts it differently.
+///
+/// `as:` uses `ExpressibleByConfigString`, which here parses the description; `rawRepresentable:`
+/// uses `RawRepresentable`, which round-trips the raw value. Keeping the two conversions
+/// observably different is what makes the dual-conformance test meaningful: if both labels
+/// resolved to the same overload, the test could not tell them apart.
+enum TestDualConformer: String, ExpressibleByConfigString, Sendable, Equatable {
+    case first = "first"
+    case second = "second"
+    case other = "raw-value"
+
+    /// Parses an upstream string, deliberately resolving differently from the raw value.
+    ///
+    /// `"first"` is not a raw value of this type, so the protocol path falls back to the case
+    /// whose description matches, which is `.other`. That divergence from `rawRepresentable:`
+    /// is exactly what the dual-conformance test asserts.
+    init(expressible: String) {
+        self = .other
+    }
+
+    init?(configString: String) {
+        self = .other
+    }
+
+    var description: String { rawValue }
+}
+
 struct TestCustomError: Error, Sendable, Equatable {
     let message: String
 }
@@ -68,129 +96,108 @@ struct TestCustomError: Error, Sendable, Equatable {
 enum TestKeys {
     static let stringKey = ConfigurationKey(
         ConfigKey("test.string"),
-        default: "default",
-        binding: ConfigurationBindings.string
+        default: "default"
     )
 
     static let optionalStringKey = ConfigurationKey(
         ConfigKey("test.optional.string"),
-        default: nil,
-        binding: ConfigurationBindings.optionalString
+        default: nil as String?
     )
 
     static let intKey = ConfigurationKey(
         ConfigKey("test.int"),
-        default: 42,
-        binding: ConfigurationBindings.int
+        default: 42
     )
 
     static let optionalIntKey = ConfigurationKey(
         ConfigKey("test.optional.int"),
-        default: nil,
-        binding: ConfigurationBindings.optionalInt
+        default: nil as Int?
     )
 
     static let doubleKey = ConfigurationKey(
         ConfigKey("test.double"),
-        default: 3.14,
-        binding: ConfigurationBindings.double
+        default: 3.14
     )
 
     static let optionalDoubleKey = ConfigurationKey(
         ConfigKey("test.optional.double"),
-        default: nil,
-        binding: ConfigurationBindings.optionalDouble
+        default: nil as Double?
     )
 
     static let boolKey = ConfigurationKey(
         ConfigKey("test.bool"),
-        default: false,
-        binding: ConfigurationBindings.bool
+        default: false
     )
 
     static let optionalBoolKey = ConfigurationKey(
         ConfigKey("test.optional.bool"),
-        default: nil,
-        binding: ConfigurationBindings.optionalBool
+        default: nil as Bool?
     )
 
     static let bytesKey = ConfigurationKey(
         ConfigKey("test.bytes"),
-        default: [1, 2, 3] as [UInt8],
-        binding: ConfigurationBindings.bytes
+        default: [1, 2, 3] as [UInt8]
     )
 
     static let optionalBytesKey = ConfigurationKey(
         ConfigKey("test.optional.bytes"),
-        default: nil as [UInt8]?,
-        binding: ConfigurationBindings.optionalBytes
+        default: nil as [UInt8]?
     )
 
     static let byteChunkArrayKey = ConfigurationKey(
         ConfigKey("test.bytechunk.array"),
-        default: [[1, 2], [3, 4]] as [[UInt8]],
-        binding: ConfigurationBindings.byteChunkArray
+        default: [[1, 2], [3, 4]] as [[UInt8]]
     )
 
     static let optionalByteChunkArrayKey = ConfigurationKey(
         ConfigKey("test.optional.bytechunk.array"),
-        default: nil as [[UInt8]]?,
-        binding: ConfigurationBindings.optionalByteChunkArray
+        default: nil as [[UInt8]]?
     )
 
     static let stringArrayKey = ConfigurationKey(
         ConfigKey("test.string.array"),
-        default: ["a", "b"],
-        binding: ConfigurationBindings.stringArray
+        default: ["a", "b"]
     )
 
     static let optionalStringArrayKey = ConfigurationKey(
         ConfigKey("test.optional.string.array"),
-        default: nil,
-        binding: ConfigurationBindings.optionalStringArray
+        default: nil as [String]?
     )
 
     static let intArrayKey = ConfigurationKey(
         ConfigKey("test.int.array"),
-        default: [10, 20],
-        binding: ConfigurationBindings.intArray
+        default: [10, 20]
     )
 
     static let optionalIntArrayKey = ConfigurationKey(
         ConfigKey("test.optional.int.array"),
-        default: nil,
-        binding: ConfigurationBindings.optionalIntArray
+        default: nil as [Int]?
     )
 
     static let doubleArrayKey = ConfigurationKey(
         ConfigKey("test.double.array"),
-        default: [1.1, 2.2],
-        binding: ConfigurationBindings.doubleArray
+        default: [1.1, 2.2]
     )
 
     static let optionalDoubleArrayKey = ConfigurationKey(
         ConfigKey("test.optional.double.array"),
-        default: nil,
-        binding: ConfigurationBindings.optionalDoubleArray
+        default: nil as [Double]?
     )
 
     static let boolArrayKey = ConfigurationKey(
         ConfigKey("test.bool.array"),
-        default: [true, false],
-        binding: ConfigurationBindings.boolArray
+        default: [true, false]
     )
 
     static let optionalBoolArrayKey = ConfigurationKey(
         ConfigKey("test.optional.bool.array"),
-        default: nil,
-        binding: ConfigurationBindings.optionalBoolArray
+        default: nil as [Bool]?
     )
 
     static let secretKey = ConfigurationKey(
         ConfigKey("test.secret"),
         default: "secret-default",
-        isSecret: true,
-        binding: ConfigurationBindings.string
+        isSecret: true
     )
 }
 
@@ -216,7 +223,7 @@ enum TestHelpers {
     ) -> ConfigReader {
         ConfigReader(providers: [
             createInMemoryProvider(values: primary),
-            createInMemoryProvider(values: secondary)
+            createInMemoryProvider(values: secondary),
         ])
     }
 }

@@ -6,6 +6,7 @@
 
 import Foundation
 import Configuration
+import PropertyListConfiguration
 import Testing
 @testable import XcodeConfigProvider
 
@@ -59,13 +60,16 @@ struct XcodeConfigProviderValueTests {
             _ = try provider.value(forKey: key, type: .string)
             Issue.record("Expected value(forKey:type:) to throw")
         } catch let error as XcodeConfigProvider.Error {
+            // The provider's own public case, carrying key and requested type. `actual` is the
+            // source type, never the value: the port is secret and must not reach a message.
             switch error {
             case .typeMismatch(let encodedKey, let expected, _):
                 #expect(encodedKey == "MAX_RETRIES")
                 #expect(expected == .string)
             }
+            #expect(!String(describing: error).contains("5"))
         } catch {
-            Issue.record("Unexpected error: \(error)")
+            Issue.record("Expected XcodeConfigProvider.Error.typeMismatch, got \(error)")
         }
     }
 

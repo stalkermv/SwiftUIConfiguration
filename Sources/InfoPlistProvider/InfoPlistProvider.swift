@@ -1,8 +1,6 @@
 //
 //  InfoPlistProvider.swift
-//  SwiftUIConfiguration
-//
-//  Created by Valeriy Malishevskyi on 15.12.2025.
+//  InfoPlistProvider
 //
 
 #if canImport(FoundationEssentials)
@@ -11,90 +9,111 @@ import FoundationEssentials
 import Foundation
 #endif
 import Configuration
+import PropertyListConfiguration
 
 /// A configuration provider that reads values from an application's Info.plist file.
 ///
 /// Use this provider to bridge Xcode build settings, xcconfig values, or custom Info.plist
 /// entries into the configuration system. The provider works on all Apple platforms and
-/// supports nested dictionaries using dot-separated keys.
+/// supports nested dictionaries using dot-separated keys: a `server` dictionary containing
+/// `timeout` is read as `server.timeout`.
+///
+/// - Important: Values are frozen when the provider is created. Mutating the source dictionary
+///   afterwards does not change what this provider returns. That is a deliberate correction: the
+///   previous behaviour let an existing snapshot observe a later mutation, so two reads of an
+///   unchanged key could disagree.
 public struct InfoPlistProvider: ConfigProvider {
-
     /// Errors that can occur while reading Info.plist data.
     public enum Error: Swift.Error, Sendable {
         /// The requested bundle does not expose an info dictionary.
         case infoDictionaryUnavailable(bundleIdentifier: String?)
         /// The value for the specified key could not be converted to the requested type.
+        ///
+        /// `actual` is the *type* of the value found, never the value: a mismatching value may be
+        /// the secret this provider was asked to protect, and an error is not a safe place for it.
         case typeMismatch(key: String, expected: ConfigType, actual: Any.Type)
     }
 
     public let providerName: String = "InfoPlistProvider"
 
-    private enum Source {
-        final class BundleBox: @unchecked Sendable {
-            let bundle: Bundle
+    /// The shared frozen tree plus the secrecy decision.
+    private let lookup: FrozenPropertyListLookup
 
-            init(bundle: Bundle) {
-                self.bundle = bundle
-            }
-        }
+    /// Whether the source bundle actually exposed an Info.plist.
+    ///
+    /// Recorded separately from an empty tree: an unavailable bundle and an empty Info.plist both
+    /// yield no values, but only the former is an error, and that distinction has to survive
+    /// into the snapshot as well.
+    private let isSourceAvailable: Bool
 
-        final class DictionaryBox: @unchecked Sendable {
-            let values: [String: Any]
-
-            init(values: [String: Any]) {
-                self.values = values
-            }
-        }
-
-        case bundle(BundleBox)
-        case dictionary(DictionaryBox)
-
-        var infoDictionary: [String: Any]? {
-            switch self {
-            case .bundle(let box):
-                return box.bundle.infoDictionary
-            case .dictionary(let box):
-                return box.values
-            }
-        }
-
-        var bundleIdentifier: String? {
-            switch self {
-            case .bundle(let box):
-                return box.bundle.bundleIdentifier
-            case .dictionary:
-                return nil
-            }
-        }
-    }
-
-    private let source: Source
-    private let secretKeys: Set<String>
+    /// The bundle identifier reported in ``Error/infoDictionaryUnavailable(bundleIdentifier:)``.
+    private let bundleIdentifier: String?
 
     /// Creates a provider backed by a specific bundle.
+    ///
     /// - Parameters:
     ///   - bundle: The bundle whose Info.plist should be queried. Defaults to `.main`.
-    ///   - secretKeys: Keys that should be marked as secrets to avoid logging raw values.
-    public init(bundle: Bundle = .main, secretKeys: Set<String> = []) {
-        self.source = .bundle(.init(bundle: bundle))
-        self.secretKeys = secretKeys
+    ///   - secretsSpecifier: Decides which keys are secret. The specifier receives the dot-joined
+    ///     provider key — so a reader prefix is included — and the decoded content, never a raw
+    ///     plist object.
+    public init(
+        bundle: Bundle = .main,
+        secretsSpecifier: SecretsSpecifier<String, ConfigContent> = .none
+    ) {
+        // `infoDictionary` is read raw rather than localized: an Info.plist build setting must
+        // not change meaning with the user's language.
+        let dictionary = bundle.infoDictionary
+        self.bundleIdentifier = bundle.bundleIdentifier
+        self.isSourceAvailable = dictionary != nil
+        let list = dictionary.map { FrozenPropertyList(values: $0) } ?? FrozenPropertyList()
+        self.lookup = FrozenPropertyListLookup(list, secretsSpecifier: secretsSpecifier)
     }
 
     /// Creates a provider backed by a custom Info.plist dictionary.
+    ///
     /// - Parameters:
-    ///   - infoDictionary: Dictionary that mirrors an Info.plist payload. Useful for tests.
-    ///   - secretKeys: Keys that should be marked as secrets to avoid logging raw values.
-    public init(infoDictionary: [String: Any], secretKeys: Set<String> = []) {
-        self.source = .dictionary(.init(values: infoDictionary))
-        self.secretKeys = secretKeys
+    ///   - infoDictionary: A dictionary mirroring an Info.plist payload. Nested dictionaries are
+    ///     read by component, exactly as they are from a bundle.
+    ///   - secretsSpecifier: Decides which keys are secret.
+    public init(
+        infoDictionary: [String: Any],
+        secretsSpecifier: SecretsSpecifier<String, ConfigContent> = .none
+    ) {
+        self.bundleIdentifier = nil
+        self.isSourceAvailable = true
+        self.lookup = FrozenPropertyListLookup(
+            FrozenPropertyList(values: infoDictionary),
+            secretsSpecifier: secretsSpecifier
+        )
+    }
+
+    /// Creates a provider treating `secretKeys` as secret.
+    ///
+    /// - Parameters:
+    ///   - bundle: The bundle whose Info.plist should be queried. Defaults to `.main`.
+    ///   - secretKeys: Keys to mark secret. Deliberately has no default, so this call cannot be
+    ///     ambiguous with the specifier overload, and existing `secretKeys:` call sites keep
+    ///     working unchanged.
+    public init(bundle: Bundle = .main, secretKeys: Set<String>) {
+        self.init(bundle: bundle, secretsSpecifier: .specific(secretKeys))
+    }
+
+    /// Creates a provider treating `secretKeys` as secret, over a dictionary.
+    public init(infoDictionary: [String: Any], secretKeys: Set<String>) {
+        self.init(infoDictionary: infoDictionary, secretsSpecifier: .specific(secretKeys))
     }
 
     public func value(forKey key: AbsoluteConfigKey, type: ConfigType) throws -> LookupResult {
-        try lookupValue(forKey: key, type: type)
+        try validateSource()
+        return try Self.resolveThrough(lookup, key: key, type: type)
     }
 
-    public func fetchValue(forKey key: AbsoluteConfigKey, type: ConfigType) async throws -> LookupResult {
-        try lookupValue(forKey: key, type: type)
+    public func fetchValue(
+        forKey key: AbsoluteConfigKey,
+        type: ConfigType
+    ) async throws -> LookupResult {
+        try validateSource()
+        return try Self.resolveThrough(lookup, key: key, type: type)
     }
 
     public func watchValue<Return>(
@@ -103,154 +122,106 @@ public struct InfoPlistProvider: ConfigProvider {
         updatesHandler: nonisolated(nonsending) (
             _ updates: ConfigUpdatesAsyncSequence<Result<LookupResult, any Swift.Error>, Never>
         ) async throws -> Return
-    ) async throws -> Return where Return : ~Copyable {
-        try await watchValueFromValue(forKey: key, type: type, updatesHandler: updatesHandler)
+    ) async throws -> Return where Return: ~Copyable {
+        try validateSource()
+        return try await watchValueFromValue(forKey: key, type: type, updatesHandler: updatesHandler)
     }
 
-    public func snapshot() -> any ConfigSnapshot {
-        Snapshot(
-            bundleIdentifier: source.bundleIdentifier,
-            storage: Snapshot.Storage(values: source.infoDictionary ?? [:]),
-            secretKeys: secretKeys
+
+    /// Resolves `key` through `lookup`, translating a shared failure into this provider's error.
+    ///
+    /// Used by both the provider and its snapshot so neither can report the shared error
+    /// directly or diverge in how they report a real one.
+    static func resolveThrough(
+        _ lookup: FrozenPropertyListLookup,
+        key: AbsoluteConfigKey,
+        type: ConfigType
+    ) throws -> LookupResult {
+        do {
+            return try lookup.value(forKey: key, type: type)
+        } catch let failure as FrozenLookupError {
+            throw Self.publicError(for: failure, key: key, type: type)
+        }
+    }
+
+    /// The provider's own error for a shared lookup failure.
+    ///
+    /// A cyclic or otherwise malformed graph and a wrong-typed value both surface as the
+    /// existing public ``Error/typeMismatch(key:expected:actual:)``; S3 already allows that case
+    /// for unusable input, and no new public case is warranted. The metatype is the real one the
+    /// freeze recorded, so an arbitrary custom source type survives without its instance being
+    /// retained — and because it is a metatype, no value reaches the message.
+    static func publicError(
+        for failure: FrozenLookupError,
+        key: AbsoluteConfigKey,
+        type: ConfigType
+    ) -> Error {
+        let sourceType: Any.Type
+        switch failure {
+        case .typeMismatch(let type): sourceType = type
+        case .malformedBranch(let type): sourceType = type
+        }
+        return .typeMismatch(
+            key: FrozenPropertyListLookup.encode(key),
+            expected: type,
+            actual: sourceType
         )
+    }
+
+
+
+    public func snapshot() -> any ConfigSnapshot {
+        Snapshot(lookup: lookup, isSourceAvailable: isSourceAvailable,
+                 bundleIdentifier: bundleIdentifier)
     }
 
     public func watchSnapshot<Return>(
-        updatesHandler: nonisolated(nonsending) (_ updates: ConfigUpdatesAsyncSequence<any ConfigSnapshot, Never>) async throws -> Return
-    ) async throws -> Return where Return : ~Copyable {
+        updatesHandler: nonisolated(nonsending) (
+            _ updates: ConfigUpdatesAsyncSequence<any ConfigSnapshot, Never>
+        ) async throws -> Return
+    ) async throws -> Return where Return: ~Copyable {
         try await watchSnapshotFromSnapshot(updatesHandler: updatesHandler)
     }
 
-    private func lookupValue(forKey key: AbsoluteConfigKey, type: ConfigType) throws -> LookupResult {
-        let encodedKey = InfoPlistProvider.encodeKey(key)
-        guard let values = source.infoDictionary else {
-            throw Error.infoDictionaryUnavailable(bundleIdentifier: source.bundleIdentifier)
+    /// Reports the same unavailable-bundle error every lookup path uses.
+    private func validateSource() throws {
+        guard isSourceAvailable else {
+            throw Error.infoDictionaryUnavailable(bundleIdentifier: bundleIdentifier)
         }
-        let object = InfoPlistProvider.object(in: values, components: ArraySlice(key.components))
-        guard let object else {
-            return .init(encodedKey: encodedKey, value: nil)
-        }
-        let configValue = try InfoPlistProvider.decode(
-            object,
-            expectedType: type,
-            isSecret: secretKeys.contains(encodedKey),
-            encodedKey: encodedKey
-        )
-        return .init(encodedKey: encodedKey, value: configValue)
-    }
-
-    private static func encodeKey(_ key: AbsoluteConfigKey) -> String {
-        key.components.joined(separator: ".")
-    }
-
-    private static func object(in container: Any, components: ArraySlice<String>) -> Any? {
-        guard let component = components.first else {
-            return container
-        }
-        guard let dictionary = container as? [String: Any] else {
-            return nil
-        }
-        guard let next = dictionary[component] else {
-            return nil
-        }
-        return object(in: next, components: components.dropFirst())
-    }
-
-    private static func decode(
-        _ object: Any,
-        expectedType: ConfigType,
-        isSecret: Bool,
-        encodedKey: String
-    ) throws -> ConfigValue {
-        let content: ConfigContent
-        switch expectedType {
-        case .string:
-            guard let value = object as? String else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .string(value)
-        case .int:
-            guard let number = object as? NSNumber else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .int(number.intValue)
-        case .double:
-            guard let number = object as? NSNumber else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .double(number.doubleValue)
-        case .bool:
-            guard let number = object as? NSNumber else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .bool(number.boolValue)
-        case .bytes, .byteChunkArray:
-            try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-        case .stringArray:
-            guard let array = object as? [String] else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .stringArray(array)
-        case .intArray:
-            guard let array = object as? [NSNumber] else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .intArray(array.map(\.intValue))
-        case .doubleArray:
-            guard let array = object as? [NSNumber] else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .doubleArray(array.map(\.doubleValue))
-        case .boolArray:
-            guard let array = object as? [NSNumber] else {
-                try throwMismatch(encodedKey: encodedKey, expected: expectedType, actual: object)
-            }
-            content = .boolArray(array.map(\.boolValue))
-        }
-        return ConfigValue(content, isSecret: isSecret)
-    }
-
-    private static func throwMismatch(
-        encodedKey: String,
-        expected: ConfigType,
-        actual: Any
-    ) throws -> Never {
-        throw Error.typeMismatch(key: encodedKey, expected: expected, actual: Swift.type(of: actual))
     }
 }
 
 extension InfoPlistProvider {
+    /// A point-in-time view over the same frozen tree and the same lookup the provider holds.
+    ///
+    /// Sharing the lookup is deliberate: secrecy and decoding cannot drift between the provider
+    /// and its snapshot, because there is only one implementation of each.
     struct Snapshot: ConfigSnapshot {
-        final class Storage: @unchecked Sendable {
-            let values: [String: Any]
-
-            init(values: [String: Any]) {
-                self.values = values
-            }
-        }
-
         let providerName: String = "InfoPlistProvider"
-        private let storage: Storage
-        private let secretKeys: Set<String>
 
-        init(bundleIdentifier: String?, storage: Storage, secretKeys: Set<String>) {
-            self.storage = storage
-            self.secretKeys = secretKeys
+        private let lookup: FrozenPropertyListLookup
+        private let isSourceAvailable: Bool
+        private let bundleIdentifier: String?
+
+        init(
+            lookup: FrozenPropertyListLookup,
+            isSourceAvailable: Bool,
+            bundleIdentifier: String?
+        ) {
+            self.lookup = lookup
+            self.isSourceAvailable = isSourceAvailable
+            self.bundleIdentifier = bundleIdentifier
         }
 
         func value(forKey key: AbsoluteConfigKey, type: ConfigType) throws -> LookupResult {
-            let encodedKey = InfoPlistProvider.encodeKey(key)
-            guard let object = InfoPlistProvider.object(in: storage.values, components: ArraySlice(key.components)) else {
-                return .init(encodedKey: encodedKey, value: nil)
+            // Reported, not swallowed: a snapshot of an unavailable bundle must fail the same way
+            // the provider does, or a caller could not tell the two apart.
+            guard isSourceAvailable else {
+                throw InfoPlistProvider.Error.infoDictionaryUnavailable(
+                    bundleIdentifier: bundleIdentifier
+                )
             }
-            let configValue = try InfoPlistProvider.decode(
-                object,
-                expectedType: type,
-                isSecret: secretKeys.contains(encodedKey),
-                encodedKey: encodedKey
-            )
-            return .init(encodedKey: encodedKey, value: configValue)
+            return try InfoPlistProvider.resolveThrough(lookup, key: key, type: type)
         }
     }
 }
-

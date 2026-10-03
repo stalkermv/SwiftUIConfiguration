@@ -18,27 +18,98 @@ jobs:
   build-documentation:
     name: Build Documentation
     runs-on: macos-15
+    env:
+      # The minimum supported compiler; recorded so the run says which toolchain produced the
+      # catalog rather than assuming it.
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         
-      - name: Setup Swift
-        uses: swift-actions/setup-swift@v2
-        with:
-          swift-version: "6.2"
-        
-      - name: Build Documentation
+      - name: Record the selected toolchain
         run: |
-          swift package --allow-writing-to-directory ./docs \
-            generate-documentation --target SwiftUIConfiguration \
-            --output-path ./docs \
-            --transform-for-static-hosting \
-            --hosting-base-path SwiftUIConfiguration
-            
+          set -euo pipefail
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR"
+          xcodebuild -version
+          xcrun swift --version
+
+      - name: Build documentation for each public target
+        # Each target gets its own output directory, so a failure names the target that produced
+        # it instead of the catalog as a whole. The static-hosting arguments belong to
+        # `generate-documentation` itself and must sit inside the loop body.
+        run: |
+          set -euo pipefail
+          mkdir -p ./build/documentation
+          for target in \
+            SwiftUIConfiguration \
+            SwiftUIConfigurationTesting \
+            InfoPlistProvider \
+            XcodeConfigProvider
+          do
+            echo "::group::$target"
+            xcrun swift package --allow-writing-to-directory "./build/documentation/$target" \
+              generate-documentation \
+              --target "$target" \
+              --output-path "./build/documentation/$target" \
+              --transform-for-static-hosting \
+              --hosting-base-path "SwiftUIConfiguration/$target"
+            echo "::endgroup::"
+          done
+
+          cat > ./build/documentation/index.html <<'EOF'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>SwiftUIConfiguration Documentation</title>
+          </head>
+          <body>
+            <main>
+              <h1>SwiftUIConfiguration Documentation</h1>
+              <nav aria-label="Documentation targets">
+                <ul>
+                  <li><a href="SwiftUIConfiguration/documentation/swiftuiconfiguration/index.html">SwiftUIConfiguration</a></li>
+                  <li><a href="SwiftUIConfigurationTesting/documentation/swiftuiconfigurationtesting/index.html">SwiftUIConfigurationTesting</a></li>
+                  <li><a href="InfoPlistProvider/documentation/infoplistprovider/index.html">InfoPlistProvider</a></li>
+                  <li><a href="XcodeConfigProvider/documentation/xcodeconfigprovider/index.html">XcodeConfigProvider</a></li>
+                </ul>
+              </nav>
+            </main>
+          </body>
+          </html>
+          EOF
+
+          test -f "./build/documentation/index.html"
+          for target in \
+            SwiftUIConfiguration \
+            SwiftUIConfigurationTesting \
+            InfoPlistProvider \
+            XcodeConfigProvider
+          do
+            test -f "./build/documentation/$target/index.html"
+            case "$target" in
+              SwiftUIConfiguration)
+                landing="SwiftUIConfiguration/documentation/swiftuiconfiguration/index.html"
+                ;;
+              SwiftUIConfigurationTesting)
+                landing="SwiftUIConfigurationTesting/documentation/swiftuiconfigurationtesting/index.html"
+                ;;
+              InfoPlistProvider)
+                landing="InfoPlistProvider/documentation/infoplistprovider/index.html"
+                ;;
+              XcodeConfigProvider)
+                landing="XcodeConfigProvider/documentation/xcodeconfigprovider/index.html"
+                ;;
+            esac
+            grep -Fq "href=\"$landing\"" ./build/documentation/index.html
+            test -f "./build/documentation/$landing"
+          done
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./docs
+          path: ./build/documentation
           
   deploy:
     name: Deploy to GitHub Pages
@@ -51,4 +122,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-

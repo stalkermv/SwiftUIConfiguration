@@ -17,42 +17,38 @@ public struct ConfigurationTestFixture: Sendable {
     /// The configuration reader constructed over `provider`.
     public let reader: ConfigReader
 
-    /// A stable reference to `reader` with caller-controlled identity.
+    /// A stable reference to `reader`.
     public let reference: ConfigurationReaderReference
 
     /// Creates a new configuration test fixture with absolute key initial values.
     /// - Parameters:
     ///   - name: An optional name for the provider, used in debugging and logging.
     ///   - initialValues: A dictionary mapping absolute configuration keys to their initial values.
-    ///   - referenceID: The stable identity for the reader reference. Defaults to a new `UUID`.
     public init(
         name: String? = nil,
-        initialValues: [AbsoluteConfigKey: ConfigValue] = [:],
-        referenceID: UUID = UUID()
+        initialValues: [AbsoluteConfigKey: ConfigValue] = [:]
     ) {
         let provider = MutableInMemoryProvider(name: name, initialValues: initialValues)
         let reader = ConfigReader(provider: provider)
         self.provider = provider
         self.reader = reader
-        self.reference = ConfigurationReaderReference(reader, id: referenceID)
+        self.reference = ConfigurationReaderReference(reader)
     }
 
     /// Creates a new configuration test fixture with string key initial values.
     /// - Parameters:
     ///   - name: An optional name for the provider, used in debugging and logging.
     ///   - initialValues: A dictionary mapping string keys to their initial values.
-    ///   - referenceID: The stable identity for the reader reference. Defaults to a new `UUID`.
     public init(
         name: String? = nil,
-        initialValues: [String: ConfigValue],
-        referenceID: UUID = UUID()
+        initialValues: [String: ConfigValue]
     ) {
         var convertedValues: [AbsoluteConfigKey: ConfigValue] = [:]
         convertedValues.reserveCapacity(initialValues.count)
         for (key, value) in initialValues {
             convertedValues[AbsoluteConfigKey(ConfigKey(key))] = value
         }
-        self.init(name: name, initialValues: convertedValues, referenceID: referenceID)
+        self.init(name: name, initialValues: convertedValues)
     }
 
     /// Sets or removes a value for an absolute configuration key.

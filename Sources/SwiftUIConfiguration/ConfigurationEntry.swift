@@ -5,37 +5,34 @@
 
 /// Declares a configuration key descriptor property on `ConfigurationValues`.
 ///
-/// Use `@ConfigurationEntry` on a property in an extension of `ConfigurationValues`:
+/// Apply `@ConfigurationEntry` to a `ConfigurationKey<Value>` property in an extension of
+/// `ConfigurationValues`. The key, default value, and flags live in the property's own
+/// initializer, so the declared type is the single source of truth:
 /// ```swift
 /// extension ConfigurationValues {
-///     @ConfigurationEntry("features.new-checkout", default: false)
-///     public var newCheckout: ConfigurationKey<Bool>
+///     @ConfigurationEntry
+///     public var newCheckout: ConfigurationKey<Bool> = .init("features.new-checkout", default: false)
 ///
-///     @ConfigurationEntry("campaign.current", default: nil)
-///     public var currentCampaign: ConfigurationKey<String?>
+///     @ConfigurationEntry
+///     public var currentCampaign: ConfigurationKey<String?> = .init("campaign.current", default: nil)
 /// }
 /// ```
 ///
-/// Consume the declared configuration entry in a SwiftUI view with `@Configuration(\.entryName)`:
+/// The expansion moves the initializer into a private static peer, leaving one descriptor
+/// instance per property and a computed property that reads it.
+///
+/// Consume the declared configuration entry in a SwiftUI view with `@Configuration(\.entryName)`.
+/// The value type is inferred from the key path, so it is not written twice:
 /// ```swift
 /// struct CheckoutView: View {
 ///     @Configuration(\.newCheckout) private var newCheckout
 ///     @Configuration(\.currentCampaign) private var campaign
 /// }
 /// ```
-///
-/// - Parameters:
-///   - key: The literal string configuration key path.
-///   - defaultValue: The fallback value when configuration is unavailable or unset. Note that because this parameter is typed as `Any?`, leading-dot enum shorthands or empty collection literals without contextual types require explicit qualification or type annotations.
-///   - isSecret: Whether the configuration value contains sensitive information. Defaults to `false`.
-///   - binding: An optional explicit `ConfigurationValueBinding<Value>` witness. When omitted, the binding is automatically inferred for standard scalar, array, and byte types.
 @attached(accessor)
-public macro ConfigurationEntry(
-    _ key: String,
-    default defaultValue: Any?,
-    isSecret: Bool = false,
-    binding: Any? = nil
-) = #externalMacro(
-    module: "SwiftUIConfigurationMacros",
-    type: "ConfigurationEntryMacro"
-)
+@attached(peer, names: prefixed(__ConfigurationKey_))
+public macro ConfigurationEntry() =
+    #externalMacro(
+        module: "SwiftUIConfigurationMacros",
+        type: "ConfigurationEntryMacro"
+    )
