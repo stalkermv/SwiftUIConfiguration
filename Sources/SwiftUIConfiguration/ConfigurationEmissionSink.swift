@@ -31,10 +31,6 @@ struct ConfigurationEmissionSink<Value: Sendable>: Sendable {
         self.generation = generation
     }
 
-    /// The storage, or `nil` once it has been deallocated.
-    @MainActor
-    var target: ConfigurationStorage<Value>? { storage }
-
     /// Forwards an emission, rejecting it when the subscription generation no longer matches.
     ///
     /// Semantic identity alone cannot decide this: after A → B → A the contract is equal to the

@@ -14,7 +14,7 @@
 ///     public var newCheckout: ConfigurationKey<Bool> = .init("features.new-checkout", default: false)
 ///
 ///     @ConfigurationEntry
-///     public var currentCampaign: ConfigurationKey<String?> = .init("campaign.current", default: nil)
+///     public var currentCampaign: ConfigurationKey<String?> = .init("campaign.current")
 /// }
 /// ```
 ///

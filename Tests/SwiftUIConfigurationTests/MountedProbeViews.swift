@@ -35,8 +35,7 @@ extension ConfigurationValues {
 
     @ConfigurationEntry
     var mountedOptionalGreeting: ConfigurationKey<String?> = .init(
-        "mounted.optionalGreeting",
-        default: nil
+        "mounted.optionalGreeting"
     )
 }
 

@@ -99,100 +99,70 @@ enum TestKeys {
         default: "default"
     )
 
-    static let optionalStringKey = ConfigurationKey(
-        ConfigKey("test.optional.string"),
-        default: nil as String?
-    )
+    static let optionalStringKey: ConfigurationKey<String?> = .init(ConfigKey("test.optional.string"))
 
     static let intKey = ConfigurationKey(
         ConfigKey("test.int"),
         default: 42
     )
 
-    static let optionalIntKey = ConfigurationKey(
-        ConfigKey("test.optional.int"),
-        default: nil as Int?
-    )
+    static let optionalIntKey: ConfigurationKey<Int?> = .init(ConfigKey("test.optional.int"))
 
     static let doubleKey = ConfigurationKey(
         ConfigKey("test.double"),
         default: 3.14
     )
 
-    static let optionalDoubleKey = ConfigurationKey(
-        ConfigKey("test.optional.double"),
-        default: nil as Double?
-    )
+    static let optionalDoubleKey: ConfigurationKey<Double?> = .init(ConfigKey("test.optional.double"))
 
     static let boolKey = ConfigurationKey(
         ConfigKey("test.bool"),
         default: false
     )
 
-    static let optionalBoolKey = ConfigurationKey(
-        ConfigKey("test.optional.bool"),
-        default: nil as Bool?
-    )
+    static let optionalBoolKey: ConfigurationKey<Bool?> = .init(ConfigKey("test.optional.bool"))
 
     static let bytesKey = ConfigurationKey(
         ConfigKey("test.bytes"),
         default: [1, 2, 3] as [UInt8]
     )
 
-    static let optionalBytesKey = ConfigurationKey(
-        ConfigKey("test.optional.bytes"),
-        default: nil as [UInt8]?
-    )
+    static let optionalBytesKey: ConfigurationKey<[UInt8]?> = .init(ConfigKey("test.optional.bytes"))
 
     static let byteChunkArrayKey = ConfigurationKey(
         ConfigKey("test.bytechunk.array"),
         default: [[1, 2], [3, 4]] as [[UInt8]]
     )
 
-    static let optionalByteChunkArrayKey = ConfigurationKey(
-        ConfigKey("test.optional.bytechunk.array"),
-        default: nil as [[UInt8]]?
-    )
+    static let optionalByteChunkArrayKey: ConfigurationKey<[[UInt8]]?> = .init(ConfigKey("test.optional.bytechunk.array"))
 
     static let stringArrayKey = ConfigurationKey(
         ConfigKey("test.string.array"),
         default: ["a", "b"]
     )
 
-    static let optionalStringArrayKey = ConfigurationKey(
-        ConfigKey("test.optional.string.array"),
-        default: nil as [String]?
-    )
+    static let optionalStringArrayKey: ConfigurationKey<[String]?> = .init(ConfigKey("test.optional.string.array"))
 
     static let intArrayKey = ConfigurationKey(
         ConfigKey("test.int.array"),
         default: [10, 20]
     )
 
-    static let optionalIntArrayKey = ConfigurationKey(
-        ConfigKey("test.optional.int.array"),
-        default: nil as [Int]?
-    )
+    static let optionalIntArrayKey: ConfigurationKey<[Int]?> = .init(ConfigKey("test.optional.int.array"))
 
     static let doubleArrayKey = ConfigurationKey(
         ConfigKey("test.double.array"),
         default: [1.1, 2.2]
     )
 
-    static let optionalDoubleArrayKey = ConfigurationKey(
-        ConfigKey("test.optional.double.array"),
-        default: nil as [Double]?
-    )
+    static let optionalDoubleArrayKey: ConfigurationKey<[Double]?> = .init(ConfigKey("test.optional.double.array"))
 
     static let boolArrayKey = ConfigurationKey(
         ConfigKey("test.bool.array"),
         default: [true, false]
     )
 
-    static let optionalBoolArrayKey = ConfigurationKey(
-        ConfigKey("test.optional.bool.array"),
-        default: nil as [Bool]?
-    )
+    static let optionalBoolArrayKey: ConfigurationKey<[Bool]?> = .init(ConfigKey("test.optional.bool.array"))
 
     static let secretKey = ConfigurationKey(
         ConfigKey("test.secret"),

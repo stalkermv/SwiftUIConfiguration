@@ -22,6 +22,12 @@ public enum ConfigurationAvailabilityError: Error, Sendable, Equatable {
 /// semantics, so those cases produce a normal `.live` emission of `nil` or the declared
 /// default. `.failed` is reserved for outer watch or setup failures and custom watch
 /// callbacks that report an error.
+///
+/// A strategy parser that throws is a per-emission conversion failure, and the projection
+/// records it the same way: the last good value and its `lastUpdate` on the projected value
+/// are retained, `phase` becomes `.failed` for that emission, and the subscription
+/// keeps reading so a later valid value recovers. It is distinct from an outer watch failure,
+/// which ends the subscription.
 public enum ConfigurationPhase: Sendable {
     /// The declared default is exposed before any asynchronous emission arrives.
     case initial

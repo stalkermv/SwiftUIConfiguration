@@ -19,8 +19,8 @@ SwiftUIConfiguration provides a declarative `@Configuration` property wrapper an
 
 - ✅ **Macro-First Declarations** - `@ConfigurationEntry` declares type-safe entries on `ConfigurationValues`; Swift selects built-in bindings from the typed initializer.
 - ✅ **SwiftUI Property Wrapper** - `@Configuration(\.keyPath)` reads cached/fallback values immediately and observes live updates.
-- ✅ **Standard & Conversion Types** - `String`, `Int`, `Double`, `Bool`, `[UInt8]`, `[[UInt8]]`, and their arrays, plus `ExpressibleByConfigString`, `ExpressibleByConfigInt`, and `RawRepresentable` conversions.
-- ✅ **Optional Semantics** - Carried explicitly by `ConfigurationKey<Wrapped?>` with `default: nil`.
+- ✅ **Standard & Conversion Types** - `String`, `Int`, `Double`, `Bool`, `[UInt8]`, `[[UInt8]]`, and their arrays, plus `ExpressibleByConfigString`, `ExpressibleByConfigInt`, and `RawRepresentable` conversions (for `RawValue == String` and `RawValue == Int`).
+- ✅ **Optional Semantics** - Carried by the declared type. `ConfigurationKey<Wrapped?>` needs no `default:` at all, and an absent key reads as `nil`.
 - ✅ **Deterministic Projection** - `$key` exposes explicit `phase`, `value`, `error`, and `lastUpdate` receipt times.
 - ✅ **Reader & Context Injection** - `ConfigurationReaderReference` with stable identity and merged hierarchical context.
 - ✅ **Lifecycle & Task Safety** - `@MainActor` serialized storage, automatic subscription cancellation, and stale-identity rejection.
@@ -77,11 +77,9 @@ extension ConfigurationValues {
     @ConfigurationEntry
     public var apiTimeout: ConfigurationKey<Int> = .init("api.timeout", default: 30)
 
+    // An optional entry needs no `default:`. Absence is `nil` from the very first emission.
     @ConfigurationEntry
-    public var experimentalFeature: ConfigurationKey<Bool?> = .init(
-        "features.experimental",
-        default: nil
-    )
+    public var experimentalFeature: ConfigurationKey<Bool?> = .init("features.experimental")
 
     @ConfigurationEntry
     public var apiKey: ConfigurationKey<String> = .init("api.key", default: "", isSecret: true)
@@ -90,12 +88,19 @@ extension ConfigurationValues {
     public var allowedHosts: ConfigurationKey<[String]> =
         .init("security.allowedHosts", default: ["api.example.com"])
 
-    // A converted type names its binding explicitly:
+    // A standard type needs no binding: `URL` is already `ExpressibleByConfigString`.
     @ConfigurationEntry
     public var apiEndpoint: ConfigurationKey<URL> = .init(
         "api.endpoint",
-        default: URL(string: "https://api.example.com")!,
-        binding: .string(as: URL.self)
+        default: URL(string: "https://api.example.com")!
+    )
+
+    // A custom strategy parses the raw value itself. `parse(_:)` is synchronous and bounded.
+    @ConfigurationEntry
+    public var retryDelay: ConfigurationKey<Duration> = .init(
+        "api.retryDelay",
+        default: .seconds(2),
+        strategy: MillisecondsAsDuration()
     )
 }
 ```
@@ -111,8 +116,7 @@ You can also construct `ConfigurationKey` descriptors directly without macro exp
 ```swift
 let manualEndpoint = ConfigurationKey(
     ConfigKey("api.endpoint"),
-    default: URL(string: "https://api.example.com")!,
-    binding: .string(as: URL.self)
+    default: URL(string: "https://api.example.com")!
 )
 ```
 
@@ -173,6 +177,126 @@ struct ContentView: View {
     }
 }
 ```
+
+## Parsing Strategies
+
+Swift already converts `String`, `Int`, `Double`, `Bool`, their arrays, and every type that
+conforms to `ExpressibleByConfigString`, `ExpressibleByConfigInt`, or `RawRepresentable` whose
+`RawValue` is `String` or `Int` — including `URL`, `UUID`, `Date`, `Duration` and `FilePath`. You
+need a strategy only when the raw value needs something a standard converter will not do.
+
+A strategy is a `Sendable` type with one synchronous, bounded method:
+
+```swift
+public protocol ConfigurationParseStrategy<Input, Output>: Sendable {
+    associatedtype Input: Sendable
+    associatedtype Output: Sendable
+
+    func parse(_ input: Input) throws -> Output
+}
+```
+
+`Output` is only required to be `Sendable` — it need not be `Equatable` or `Codable`, so a
+strategy can produce a richer value than the library could otherwise compare:
+
+```swift
+struct MillisecondsAsDuration: ConfigurationParseStrategy {
+    func parse(_ input: Int) throws -> Duration {
+        guard 1...60_000 ~= input else { throw DelayError.outOfRange(input) }
+        return .milliseconds(input)
+    }
+}
+
+enum DelayError: Error {
+    case outOfRange(Int)
+}
+```
+
+Pass it with `strategy:`, or with no `default:` to make the key optional:
+
+```swift
+extension ConfigurationValues {
+    @ConfigurationEntry
+    var retryDelay: ConfigurationKey<Duration> = .init(
+        "api.retryDelay",
+        default: .seconds(2),
+        strategy: MillisecondsAsDuration()
+    )
+
+    @ConfigurationEntry
+    var optionalDelay: ConfigurationKey<Duration?> = .init(
+        "api.optionalDelay",
+        strategy: MillisecondsAsDuration()
+    )
+}
+```
+
+### Foundation parsers
+
+A Foundation `ParseStrategy` goes straight in, with no wrapper type of yours:
+
+```swift
+extension ConfigurationValues {
+    @ConfigurationEntry
+    var launchDate: ConfigurationKey<Date> = .init(
+        "app.launchDate",
+        default: .init(timeIntervalSince1970: 0),
+        parseStrategy: Date.ISO8601FormatStyle.iso8601
+    )
+}
+```
+
+The bridge requires the parser to be `Sendable` and states it once; nothing else about your
+parser changes.
+
+### When a family is ambiguous
+
+Automatic conversion covers `String`, `Int`, `Double`, `Bool`, their arrays, and every type
+conforming to `ExpressibleByConfigString`, `ExpressibleByConfigInt`, or `RawRepresentable` whose
+`RawValue` is `String` or `Int`. It does not cover every raw type.
+
+A value that satisfies two of those rules has two applicable conversions, and Swift will not pick
+one for you. The type below is both `ExpressibleByConfigString` and `RawRepresentable<Int>`:
+
+```swift
+enum Mode: Int, ExpressibleByConfigString, Sendable {
+    case compact
+    case expanded
+
+    init?(configString: String) {
+        self = configString == "expanded" ? .expanded : .compact
+    }
+
+    var description: String { "\(rawValue)" }
+}
+
+extension ConfigurationValues {
+    // Ambiguous without help, so the raw-`Int` conversion is named explicitly.
+    @ConfigurationEntry
+    var mode: ConfigurationKey<Mode> = .init(
+        "app.mode",
+        default: .compact,
+        binding: .int(rawRepresentable: Mode.self)
+    )
+}
+```
+
+Name a `binding:` in the other cases where the automatic forms do not reach: a custom watch
+behavior, a raw kind other than `String` or `Int`, or any shape you want to control yourself.
+
+### What a strategy does at runtime
+
+- **A parse error belongs to one emission.** The projection keeps its last good value and its
+  `lastUpdate`, moves `phase` to `.failed`, and the same subscription keeps reading. A later valid
+  value recovers without any re-subscription.
+- **`CancellationError` ends the watch quietly.** The subscription is released and no failure is
+  published. Any other thrown error is an ordinary failed emission.
+- **Parsing is synchronous and bounded.** Do not do I/O or block in `parse(_:)`; an unbounded parse
+  belongs behind an explicit `binding:` of your own.
+- **Secret keys mask a parser's error only.** For `isSecret: true` the surfaced error is replaced
+  with an opaque one that retains no input, default, key or underlying error, because a parser's own
+  error may carry the raw value in its text. Reader, provider and reporter failures are upstream's
+  and are not sanitized by this library.
 
 ## Projection and Lifecycle State
 
@@ -323,8 +447,10 @@ These are the breaking changes from the argument-based entry API.
   generated static peer. Building one inside `body` or an initializer that runs per read creates a
   new contract each time and restarts the subscription every time.
 
-- **Optional values are carried by the type.** Use `ConfigurationKey<String?>` with
-  `default: nil` rather than a separate optional spelling.
+- **Optional values are carried by the type.** Declare `ConfigurationKey<String?>` and give it no
+  `default:`. A missing key then reads as `nil`, which is what a caller wants and what a separate
+  optional spelling would only duplicate. The older `default: nil` spelling still compiles but is
+  deprecated.
 
 - **Reader references own identity.** `ConfigurationReaderReference` no longer takes a
   caller-supplied `id:`; two references over the same reader are still two references. Keep one

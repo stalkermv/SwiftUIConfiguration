@@ -19,8 +19,7 @@ extension ConfigurationValues {
 
     @ConfigurationEntry
     public var fixtureOptionalDouble: ConfigurationKey<Double?> = .init(
-        "fixture.optionalDouble",
-        default: nil
+        "fixture.optionalDouble"
     )
 
     @ConfigurationEntry
@@ -42,15 +41,12 @@ extension ConfigurationValues {
     @ConfigurationEntry
     public var fixtureURL: ConfigurationKey<URL> = .init(
         "fixture.url",
-        default: URL(string: "https://example.com")!,
-        binding: .string(as: URL.self)
+        default: URL(string: "https://example.com")!
     )
 
     @ConfigurationEntry
     public var fixtureOptionalURL: ConfigurationKey<URL?> = .init(
-        "fixture.optionalURL",
-        default: nil,
-        binding: .optionalString(as: URL.self)
+        "fixture.optionalURL"
     )
 }
 
@@ -64,8 +60,7 @@ extension ConfigurationValues {
     @ConfigurationEntry
     public var fixtureAliasedURL: ConfigurationKey<FixtureEndpointAlias> = .init(
         "fixture.aliasedURL",
-        default: URL(string: "https://alias.example.com")!,
-        binding: .string(as: URL.self)
+        default: URL(string: "https://alias.example.com")!
     )
 }
 
@@ -80,8 +75,7 @@ extension ConfigurationValues {
     @ConfigurationEntry
     public var fixtureMode: ConfigurationKey<FixtureDisplayMode> = .init(
         "fixture.mode",
-        default: .compact,
-        binding: .string(rawRepresentable: FixtureDisplayMode.self)
+        default: .compact
     )
 }
 

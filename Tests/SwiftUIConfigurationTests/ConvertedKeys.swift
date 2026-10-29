@@ -129,7 +129,7 @@ extension ConfigurationValues {
 
     @ConfigurationEntry
     var optionalDebug: ConfigurationKey<Bool?> =
-        .init("server.optionalDebug", default: nil)
+        .init("server.optionalDebug")
 
     @ConfigurationEntry
     var secretKey: ConfigurationKey<String> =

@@ -58,17 +58,22 @@ context:
 
 ### Optional Configuration Values
 
-Optional configuration entries encode optionality directly in the `ConfigurationKey<T?>` type with `default: nil`:
+Optional configuration entries encode optionality directly in the `ConfigurationKey<T?>`
+type. Give one no `default:` at all, and an absent key reads as `nil` from the very first emission:
 
 ```swift
 extension ConfigurationValues {
     @ConfigurationEntry
-    public var optionalKey: ConfigurationKey<String?> = .init(
-        "api.optionalKey",
-        default: nil
-    )
+    public var optionalKey: ConfigurationKey<String?> = .init("api.optionalKey")
 }
 ```
+
+There is a reason to keep the two apart. A key that was never configured reports `nil`, because
+there is no value to report; a key whose *parser* returned `nil` reports a live value that happens
+to be absent. When a strategy's `Output` is itself optional, the lifted key becomes
+`ConfigurationKey<T??>`, and those three states stay distinguishable. This is optional lifting
+of an optional `Output`; a default-backed key whose `Output` is non-optional gains no extra
+layer. The older `default: nil` spelling still compiles but is deprecated.
 
 ### Secret Values
 
@@ -91,10 +96,12 @@ Secret values are:
 
 ### Custom Bindings and Type Conversions
 
-For types outside the built-in matrix—such as conversions conforming to `ExpressibleByConfigString`, `ExpressibleByConfigInt`, or `RawRepresentable`—supply an explicit `binding:` argument:
+A `RawRepresentable` enum needs no `binding:` when its `RawValue` is `String` or `Int`, and neither
+does a standard type — `URL` is already
+`ExpressibleByConfigString`, so the declared type selects the converter:
 
 ```swift
-enum ServerEnvironment: String, Sendable {
+public enum ServerEnvironment: String, Sendable {
     case staging
     case production
 }
@@ -103,24 +110,47 @@ extension ConfigurationValues {
     @ConfigurationEntry
     public var serverEnvironment: ConfigurationKey<ServerEnvironment> = .init(
         "server.environment",
-        default: ServerEnvironment.staging,
-        binding: .string(rawRepresentable: ServerEnvironment.self)
+        default: .staging
     )
 
     @ConfigurationEntry
     public var apiURL: ConfigurationKey<URL> = .init(
         "api.url",
-        default: URL(string: "https://example.com")!,
-        binding: .string(as: URL.self)
+        default: URL(string: "https://example.com")!
+    )
+}
+```
+
+Name a `binding:` explicitly when a type qualifies for more than one automatic conversion and
+Swift cannot choose between them, or when supplying a custom parser watch or unsupported raw shape.
+For example, a type that is both `ExpressibleByConfigInt` and `RawRepresentable` with an `Int` raw
+value has two applicable integer conversions:
+
+```swift
+public enum Mode: Int, Sendable, ExpressibleByConfigInt {
+    case compact = 1
+    case expanded = 2
+
+    public init?(configInt: Int) {
+        self.init(rawValue: configInt)
+    }
+
+    public var configInt: Int { rawValue }
+}
+
+extension ConfigurationValues {
+    @ConfigurationEntry
+    public var mode: ConfigurationKey<Mode> = .init(
+        "app.mode",
+        default: .compact,
+        binding: .int(rawRepresentable: Mode.self)
     )
 }
 ```
 
 The macro does not parse or infer the initializer's spelling. The declaration's
 `ConfigurationKey<Value>` type and initializer are checked by Swift together, so normal contextual
-typing applies. Use an explicit conversion factory when the value is not one of the built-in
-reader types; choose `rawRepresentable:` for a `RawRepresentable` enum and `as:` for an
-`ExpressibleByConfigString` or `ExpressibleByConfigInt` conversion.
+typing applies.
 
 ### Manual Descriptor Escape Hatch
 
@@ -129,8 +159,7 @@ For dynamic descriptors, code generators, or custom test harnesses, you can stil
 ```swift
 let manualKey = ConfigurationKey(
     ConfigKey("api.customEndpoint"),
-    default: "https://custom.example.com",
-    binding: .string
+    default: "https://custom.example.com"
 )
 ```
 
