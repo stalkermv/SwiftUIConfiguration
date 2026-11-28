@@ -64,9 +64,6 @@ jobs:
           xcodebuild -version
           xcrun swift --version
 
-      - name: List the package traits
-        run: xcrun swift package show-traits
-
       - name: Build and test this trait configuration
         # `default` uses package defaults, `none` disables them, `all` explicitly enables every
         # trait, and each named case selects one trait with defaults disabled.
