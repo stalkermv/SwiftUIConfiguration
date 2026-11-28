@@ -28,18 +28,11 @@ public struct ConfigurationProjection<Value: Sendable>: Sendable {
 
     /// The error implied by the current phase, derived from the phase alone.
     ///
-    /// There is no separately stored error, so a consumer cannot observe contradictory
-    /// metadata. `.failed` and `.unavailable` report their associated error;
-    /// `.initial` and `.live` report `nil`.
+    /// `.failed` reports its error; every other phase reports `nil`. Check `phase` for
+    /// `.missingReader`.
     public var error: (any Error)? {
-        switch phase {
-        case .failed(let error):
-            return error
-        case .unavailable(let availabilityError):
-            return availabilityError
-        case .initial, .live:
-            return nil
-        }
+        if case .failed(let error) = phase { return error }
+        return nil
     }
 
     /// Creates a projection.

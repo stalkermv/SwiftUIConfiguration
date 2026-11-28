@@ -114,8 +114,8 @@ struct ConfigStatusView: View {
             case .failed(let error):
                 Text("Error: \(error.localizedDescription) (current: \($endpoint.value))")
                     .foregroundColor(.red)
-            case .unavailable(let error):
-                Text("Reader unavailable: \(error == .missingReader ? "Missing Reader" : "Error")")
+            case .missingReader:
+                Text("No configuration reader in the environment")
                     .foregroundColor(.orange)
             }
 

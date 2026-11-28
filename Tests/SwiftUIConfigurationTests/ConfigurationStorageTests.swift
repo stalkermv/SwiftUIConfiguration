@@ -31,7 +31,7 @@ struct ConfigurationStorageTests {
         #expect(optionalStorage.projection.lastUpdate == nil)
     }
 
-    @Test("Missing reader transitions to .unavailable(.missingReader) and starts no watch")
+    @Test("Missing reader transitions to .missingReader and starts no watch")
     func missingReaderPolicy() async {
         let fixture = ConfigurationLifecycleFixture<String>()
         let key = await fixture.makeDescriptor(defaultValue: "fallback")
@@ -40,8 +40,8 @@ struct ConfigurationStorageTests {
         storage.reconcile(key: key, environment: ConfigurationEnvironment(reference: nil, context: [:]))
 
         #expect(storage.projection.value == "fallback")
-        #expect(storage.projection.phase.isUnavailableMissingReader)
-        #expect(storage.projection.error != nil)
+        #expect(storage.projection.phase.isMissingReader)
+        #expect(storage.projection.error == nil)
 
         let counts = await fixture.counts
         #expect(counts.started == 0)
@@ -55,7 +55,7 @@ struct ConfigurationStorageTests {
         let storage = ConfigurationStorage(defaultValue: key.defaultValue)
 
         storage.reconcile(key: key, environment: ConfigurationEnvironment(reference: nil, context: [:]))
-        #expect(storage.projection.phase.isUnavailableMissingReader)
+        #expect(storage.projection.phase.isMissingReader)
 
         storage.reconcile(key: key, environment: await fixture.environment())
         #expect(await fixture.waitForStart(targetCount: 1))
@@ -259,12 +259,6 @@ extension ConfigurationPhase {
     /// Whether this phase is `.failed`.
     var isFailed: Bool {
         if case .failed = self { return true }
-        return false
-    }
-
-    /// Whether this phase is `.unavailable(.missingReader)`.
-    var isUnavailableMissingReader: Bool {
-        if case .unavailable(.missingReader) = self { return true }
         return false
     }
 }

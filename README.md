@@ -113,16 +113,9 @@ extension ConfigurationValues {
 > type-checked against that declared type, enum shorthands, empty collections and converted
 > values all resolve normally — there is no untyped attribute parameter to work around.
 
-#### Manual Descriptor Escape Hatch
+Subscriptions are matched by descriptor identity, so every `ConfigurationKey` needs a single stable owner: a `@ConfigurationEntry` property or a `static let`, never a key built inside `body`.
 
-You can also construct `ConfigurationKey` descriptors directly without macro expansion:
-
-```swift
-let manualEndpoint = ConfigurationKey(
-    ConfigKey("api.endpoint"),
-    default: URL(string: "https://api.example.com")!
-)
-```
+> **Naming:** the `@Configuration` property wrapper shadows the upstream `Configuration` module name, so write `ConfigReader` rather than `Configuration.ConfigReader` in files that import `SwiftUIConfiguration`. `ConfigurationKey` (this package's typed descriptor) wraps the upstream `ConfigKey` (the key path).
 
 ### 2. Provide Configuration in the View Hierarchy
 
@@ -160,7 +153,7 @@ struct MyApp: App {
 
 ### 3. Use `@Configuration` in Views
 
-Consume entries using key paths on `ConfigurationValues` (or pass manual descriptors):
+Consume entries using key paths on `ConfigurationValues`:
 
 ```swift
 struct ContentView: View {
@@ -322,8 +315,8 @@ struct StatusView: View {
             case .failed(let error):
                 Text("Update failed: \(error.localizedDescription) (retaining: \($apiKey.value))")
                     .foregroundColor(.red)
-            case .unavailable(let error):
-                Text("Configuration unavailable: \(error == .missingReader ? "Missing Reader" : "Error")")
+            case .missingReader:
+                Text("No configuration reader in the environment")
                     .foregroundColor(.orange)
             }
 
@@ -340,7 +333,7 @@ struct StatusView: View {
 
 When no `ConfigurationReaderReference` is installed in the view hierarchy, `@Configuration`:
 - Retains its declared default (`nil` for optional keys) immediately so views render without crashing;
-- Transitions phase to `.unavailable(.missingReader)`;
+- Transitions phase to `.missingReader`;
 - Starts no watch tasks and performs zero I/O.
 
 ## Testing with `SwiftUIConfigurationTesting`
@@ -413,9 +406,9 @@ Both adapters consume `SwiftUIConfiguration` via local path dependencies (`.pack
 | `ExpressibleByConfigString` | ✅ Implemented (Core) | Typed string conversions (`URL`, `FilePath`, custom types) |
 | `ExpressibleByConfigInt` | ✅ Implemented (Core) | Typed integer conversions |
 | `RawRepresentable<String>`, `RawRepresentable<Int>` | ✅ Implemented (Core) | Enum and raw representable conversions |
-| Dynamic `@Configuration` property wrapper | ✅ Implemented (Core) | Key path and descriptor initializers on `@MainActor` |
+| Dynamic `@Configuration` property wrapper | ✅ Implemented (Core) | Key path initializer on `@MainActor` |
 | `ConfigurationReaderReference` & Context | ✅ Implemented (Core) | Reference injection and merged context hierarchy |
-| Lifecycle state machine (`ConfigurationPhase`) | ✅ Implemented (Core) | `.initial`, `.live`, `.failed`, and `.unavailable` |
+| Lifecycle state machine (`ConfigurationPhase`) | ✅ Implemented (Core) | `.initial`, `.live`, `.failed`, and `.missingReader` |
 | Manual `ConfigurationKey` descriptor API | ✅ Implemented (Core) | Stable escape hatch for custom adapters and code generators |
 | Testing product (`SwiftUIConfigurationTesting`) | ✅ Implemented (Core) | Opt-in `ConfigurationTestFixture` and `ProviderCompatibilityTest` |
 | Firebase Remote Config adapter | ❌ Not verified here | Sibling package `SwiftUIConfigurationFirebase` (`FirebaseRemoteConfigProvider`) — external, not validated in this repository |

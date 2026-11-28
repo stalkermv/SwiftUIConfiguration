@@ -161,7 +161,7 @@ struct MountedProjectionView<Value: Sendable>: View {
         case .initial: return "initial"
         case .live: return "live"
         case .failed: return "failed"
-        case .unavailable: return "unavailable"
+        case .missingReader: return "missingReader"
         }
     }
 }

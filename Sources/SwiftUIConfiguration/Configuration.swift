@@ -20,8 +20,7 @@ import SwiftUI
 /// }
 /// ```
 ///
-/// The value type is inferred from the key path, so it is declared once — on the key.
-/// The wrapper can also be built directly from a descriptor:
+/// The value type is inferred from the key path, so it is declared once, on the key.
 ///
 /// Access additional metadata such as lifecycle phase and errors using the projected value:
 /// ```swift
@@ -44,10 +43,6 @@ public struct Configuration<Value: Sendable>: @preconcurrency DynamicProperty {
 
     /// Creates a property wrapper bound to the configuration key descriptor located at the given key path.
     ///
-    /// The key path is evaluated once per wrapper construction on a clean `ConfigurationValues()` container,
-    /// and the resulting `ConfigurationKey` descriptor is stored directly for subsequent reconciliation updates.
-    /// Descriptors are not globally cached or registered in a shared registry.
-    ///
     /// - Parameter keyPath: The key path to a `ConfigurationKey` descriptor on `ConfigurationValues`.
     public init(
         _ keyPath: KeyPath<ConfigurationValues, ConfigurationKey<Value>>
@@ -56,8 +51,10 @@ public struct Configuration<Value: Sendable>: @preconcurrency DynamicProperty {
     }
 
     /// Creates a property wrapper bound to the given configuration key descriptor.
-    /// - Parameter key: The typed configuration key descriptor.
-    public init(_ key: ConfigurationKey<Value>) {
+    ///
+    /// Internal: a descriptor built inline in a view would restart its subscription on every
+    /// parent update, so the public API only accepts a key path to a declared entry.
+    init(_ key: ConfigurationKey<Value>) {
         self.key = key
         self._storage = State(initialValue: ConfigurationStorage(defaultValue: key.defaultValue))
     }

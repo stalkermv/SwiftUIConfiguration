@@ -189,7 +189,7 @@ struct ConfigurationReconciliationTests {
         #expect(await fixture.waitForTermination())
         #expect(await fixture.activeWatchersCount == 0)
         #expect(storage.projection.value == "declared-default")
-        #expect(storage.projection.error as? ConfigurationAvailabilityError == .missingReader)
+        #expect(storage.projection.phase.isMissingReader && storage.projection.error == nil)
         #expect(storage.projection.lastUpdate == nil)
     }
 
@@ -200,7 +200,7 @@ struct ConfigurationReconciliationTests {
 
         let storage = ConfigurationStorage(defaultValue: key.defaultValue)
         storage.reconcile(key: key, environment: ConfigurationEnvironment(reference: nil, context: [:]))
-        #expect(storage.projection.error as? ConfigurationAvailabilityError == .missingReader)
+        #expect(storage.projection.phase.isMissingReader && storage.projection.error == nil)
 
         storage.reconcile(key: key, environment: await fixture.environment())
         #expect(await fixture.waitForStart())
@@ -226,7 +226,7 @@ struct ConfigurationReconciliationTests {
         storage.reconcile(key: key, environment: absent)
 
         #expect(storage.projection.value == "default")
-        #expect(storage.projection.error as? ConfigurationAvailabilityError == .missingReader)
+        #expect(storage.projection.phase.isMissingReader && storage.projection.error == nil)
         #expect(await fixture.totalStartedCount == 0)
     }
 
@@ -242,20 +242,20 @@ struct ConfigurationReconciliationTests {
         // Absent with the first descriptor: its default is what the view can show.
         storage.reconcile(key: first, environment: absent)
         #expect(storage.projection.value == "default-a")
-        #expect(storage.projection.error as? ConfigurationAvailabilityError == .missingReader)
+        #expect(storage.projection.phase.isMissingReader && storage.projection.error == nil)
         #expect(await fixture.totalStartedCount == 0)
 
         // The same descriptor again is a no-op, not a reset.
         storage.reconcile(key: first, environment: absent)
         #expect(storage.projection.value == "default-a")
-        #expect(storage.projection.error as? ConfigurationAvailabilityError == .missingReader)
+        #expect(storage.projection.phase.isMissingReader && storage.projection.error == nil)
 
         // A genuinely different descriptor is a new declaration. While the reader is still
         // absent there is nothing to watch, but the new default must become visible
         // immediately — otherwise a changed declaration silently keeps rendering the old one.
         storage.reconcile(key: second, environment: absent)
         #expect(storage.projection.value == "default-b")
-        #expect(storage.projection.error as? ConfigurationAvailabilityError == .missingReader)
+        #expect(storage.projection.phase.isMissingReader && storage.projection.error == nil)
         #expect(await fixture.totalStartedCount == 0)
 
         // Only then does a reader arrive, and it subscribes to the descriptor now in force.

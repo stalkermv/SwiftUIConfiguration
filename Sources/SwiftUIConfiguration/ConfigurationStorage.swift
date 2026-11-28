@@ -91,7 +91,7 @@ final class ConfigurationStorage<Value: Sendable> {
                 // Same descriptor, still absent: repeated reconciliation must not churn.
                 return
             }
-        } else if projection.phase.isUnavailableMissingReader {
+        } else if projection.phase.isMissingReader {
             // Already absent and already reporting that absence, with no descriptor to compare
             // against: nothing to change.
             return
@@ -101,7 +101,7 @@ final class ConfigurationStorage<Value: Sendable> {
         absentDescriptor = key
         projection = ConfigurationProjection(
             value: key.defaultValue,
-            phase: .unavailable(.missingReader),
+            phase: .missingReader,
             lastUpdate: nil
         )
     }
