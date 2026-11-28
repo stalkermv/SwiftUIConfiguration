@@ -7,7 +7,7 @@
 SwiftUI integration for Apple's [Swift Configuration](https://github.com/apple/swift-configuration) 1.2.1 library.
 
 - 📚 **Documentation** - Available inline and via DocC
-- 💻 **Examples** - See [examples below](#examples)
+- 💻 **Examples** - See [examples below](#quick-start)
 - 🚀 **Contributions** - Welcome! See [CONTRIBUTING.md](CONTRIBUTING.md)
 - 🪪 **License** - MIT License, see [LICENSE](LICENSE)
 
@@ -34,13 +34,11 @@ SwiftUIConfiguration provides a declarative `@Configuration` property wrapper an
 
 ## Installation
 
-### Local Path Dependency (Primary)
-
-Add to your `Package.swift`:
+Add SwiftUIConfiguration to your `Package.swift` (Swift 6.2 or later):
 
 ```swift
 dependencies: [
-    .package(path: "../SwiftUIConfiguration")
+    .package(url: "https://github.com/stalkermv/SwiftUIConfiguration.git", from: "0.1.0")
 ],
 targets: [
     .target(
@@ -59,9 +57,15 @@ targets: [
 ]
 ```
 
+The package also vends `InfoPlistProvider` and `XcodeConfigProvider`. Six optional traits (`JSON`, `Logging`, `Reloading`, `CommandLineArguments`, `YAML`, `PropertyList`) mirror and forward the upstream `swift-configuration` traits; only `JSON` is on by default, and `Reloading` enables `Logging`.
+
 > **Note on Upstream Module:** `SwiftUIConfiguration` re-exports Apple's upstream `Configuration` module and requires swift-configuration 1.2.1 or newer, exposing `ConfigReader`, `ConfigKey`, `ConfigValue`, and `ConfigProvider` without requiring a direct `swift-configuration` package dependency.
->
-> **Package Publication:** The repository is configured for local path development. Remote repository URLs and published version releases are pending initial public release.
+
+For local development you can point at a checkout instead of the tagged release:
+
+```swift
+.package(path: "../SwiftUIConfiguration")
+```
 
 ## Quick Start
 
