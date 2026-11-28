@@ -38,13 +38,13 @@ extension ConfigurationValues {
 
 ### Supported Value Types
 
-Without any extra argument, a key can hold:
+A key can hold any ``ConfigurationValue``:
 
 - `String`, `Int`, `Double`, `Bool`, and arrays of them;
 - `[UInt8]` and `[[UInt8]]`;
-- a raw-value enum whose `RawValue` is `String` or `Int`;
-- a type conforming to `ExpressibleByConfigString` or `ExpressibleByConfigInt`, such as `URL`,
-  `UUID`, `Date` or `Duration`;
+- `URL`, `UUID`, `Date` and `Duration`;
+- a raw-value enum or an `ExpressibleByConfigString` / `ExpressibleByConfigInt` type that you
+  mark as `ConfigurationValue` (see below);
 - an optional of any of the above.
 
 Any other type takes a `parse:` closure (see below).
@@ -84,10 +84,12 @@ Secret values are:
 
 ### Converted Values
 
-A raw-value enum and a standard type such as `URL` need no extra argument:
+A standard type such as `URL` needs nothing extra. A raw-value enum (with a `String`, `Int`,
+`Double` or `Bool` raw value) or an `ExpressibleByConfigString` / `ExpressibleByConfigInt` type
+becomes a ``ConfigurationValue`` with one line:
 
 ```swift
-public enum ServerEnvironment: String, Sendable {
+public enum ServerEnvironment: String, ConfigurationValue {
     case staging
     case production
 }
@@ -110,8 +112,10 @@ extension ConfigurationValues {
 An unknown raw value (say, `"qa"` for `ServerEnvironment`) is a conversion failure: `phase`
 becomes `.failed` and the last good value stays.
 
-Use `parse:` for any other conversion. The closure's parameter type (`String` or `Int`) decides
-which raw value is read:
+Use `parse:` for any other conversion. The closure's parameter type (any ``ConfigurationValue``,
+such as `String`, `Int`, `Double` or `[String]`) decides which raw value is read. Always write the
+parameter type out: in `{ .milliseconds($0) }` Swift may pick `Double`, and then an integer value
+does not match and the default is used.
 
 ```swift
 extension ConfigurationValues {
@@ -130,9 +134,9 @@ extension ConfigurationValues {
 }
 ```
 
-`parse:` also settles a type that matches two automatic conversions, for example an `Int` enum
-that is also `ExpressibleByConfigInt`. Swift cannot choose between them, so name the one you
-want:
+A type that is both a raw-value enum and `ExpressibleByConfigInt` (or `ExpressibleByConfigString`)
+cannot be marked `ConfigurationValue`, because both conversions apply. Use `parse:` to name the one
+you want:
 
 ```swift
 extension ConfigurationValues {
@@ -148,8 +152,8 @@ extension ConfigurationValues {
 }
 ```
 
-For a watch that `parse:` cannot express, create a ``ConfigurationValueBinding`` with
-``ConfigurationValueBinding/init(watch:)`` and pass it as `binding:`.
+For a type that needs its own way of reading, conform it to ``ConfigurationValue`` and implement
+`_watch(_:forKey:isSecret:yield:)`.
 
 ## Topics
 
@@ -159,4 +163,4 @@ For a watch that `parse:` cannot express, create a ``ConfigurationValueBinding``
 
 ### Types
 - ``ConfigurationKey``
-- ``ConfigurationValueBinding``
+- ``ConfigurationValue``

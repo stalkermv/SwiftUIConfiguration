@@ -35,13 +35,9 @@ targets: [
 `SwiftUIConfiguration` re-exports Apple's `Configuration` module, so `ConfigReader`, `ConfigKey`
 and the providers are available without a separate import.
 
-Other products:
-
-- `InfoPlistProvider` and `XcodeConfigProvider` read values from a bundle's Info.plist.
-- `SwiftUIConfigurationTesting` is a test helper (see [Testing](#testing)).
-
-The package traits `JSON`, `Logging`, `Reloading`, `CommandLineArguments`, `YAML` and
-`PropertyList` turn on the upstream traits with the same names. Only `JSON` is on by default.
+The package also has a test helper product, `SwiftUIConfigurationTesting` (see
+[Testing](#testing)). To use optional swift-configuration features such as YAML files, add
+`swift-configuration` to your package with the traits you need.
 
 ## Usage
 
@@ -116,13 +112,24 @@ value.
 
 ## Converting Values
 
-These types work without any extra argument: `String`, `Int`, `Double`, `Bool`, arrays of them,
-`[UInt8]`, `[[UInt8]]`, raw-value enums with a `String` or `Int` raw value, and types that
-conform to `ExpressibleByConfigString` or `ExpressibleByConfigInt` (`URL`, `UUID`, `Date`,
-`Duration`, ...), plus optionals of all of these.
+A key can hold `String`, `Int`, `Double`, `Bool`, arrays of them, `[UInt8]`, `[[UInt8]]`, `URL`,
+`UUID`, `Date`, `Duration`, and optionals of all of these. Raw-value enums and types that conform
+to `ExpressibleByConfigString` or `ExpressibleByConfigInt` need one line, `ConfigurationValue`:
 
-For anything else, pass a `parse:` closure. Its parameter type, `String` or `Int`, chooses which
-raw value is read. A Foundation parse strategy can be passed as its `parse` method:
+```swift
+enum Mode: String, ConfigurationValue {
+    case compact, expanded
+}
+
+extension ConfigurationValues {
+    @ConfigurationEntry
+    var mode: ConfigurationKey<Mode> = .init("app.mode", default: .compact)
+}
+```
+
+For anything else, pass a `parse:` closure. Its parameter type (`String`, `Int`, `Double`,
+`[String]`, ...) chooses which raw value is read, so always write it out. A Foundation parse
+strategy can be passed as its `parse` method:
 
 ```swift
 extension ConfigurationValues {
@@ -141,8 +148,12 @@ extension ConfigurationValues {
 }
 ```
 
-`parse:` is also how you pick a conversion for a type that matches two automatic ones, such as an
-`Int` enum that is also `ExpressibleByConfigInt`.
+Without the annotation, `{ .milliseconds($0) }` would read a `Double`, and an integer value would
+not match.
+
+`parse:` is also how you handle a type that is both a raw-value enum and `ExpressibleByConfigInt`
+(or `ExpressibleByConfigString`): such a type cannot be marked `ConfigurationValue`, so name the
+conversion you want.
 
 If a value cannot be converted (the parser throws, or a raw value has no matching case), the
 entry keeps its last good value and its phase becomes `.failed`; a later valid value recovers.
@@ -229,6 +240,9 @@ apps:
 - SwiftUIConfigurationOpenFeature: OpenFeature provider for the
   [OpenFeature Swift SDK](https://github.com/open-feature/swift-sdk) 0.7.0+ (not available on
   visionOS).
+
+Providers for Info.plist values and Xcode build settings (`InfoPlistProvider`,
+`XcodeConfigProvider`) are coming as separate packages.
 
 ## License
 

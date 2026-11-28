@@ -10,13 +10,10 @@ First tagged release, planned as 0.1.0. It replaces the untagged prototype previ
 
 - `@ConfigurationEntry` macro for declaring typed entries on `ConfigurationValues`. The property's type and initializer carry the key, the default and the secret flag.
 - `@Configuration(\.entry)` property wrapper. It shows the declared default immediately, follows live updates and exposes `phase`, `error` and `lastUpdate` through its projected value.
-- Entries for `String`, `Int`, `Double`, `Bool`, arrays of them, `[UInt8]`, `[[UInt8]]`, raw-value enums (`String` or `Int`) and `ExpressibleByConfigString` / `ExpressibleByConfigInt` types, each also as an optional.
-- `parse:` initializers for any other value, with a `String` or `Int` closure. Foundation parse strategies can be passed as their `parse` method.
-- `ConfigurationValueBinding(watch:)` for custom watches.
+- `ConfigurationValue`, implemented by `String`, `Int`, `Double`, `Bool`, arrays of them, `[UInt8]`, `[[UInt8]]`, `URL`, `UUID`, `Date` and `Duration`. Raw-value enums and `ExpressibleByConfigString` / `ExpressibleByConfigInt` types conform with one line. Every key can also be optional.
+- `parse:` initializers for any other value, reading any `ConfigurationValue` as input. Foundation parse strategies can be passed as their `parse` method.
 - `ConfigurationReaderReference`, `View.configurationReader(_:)` and `View.configurationContext(_:)`.
-- `InfoPlistProvider` and `XcodeConfigProvider` products.
 - `SwiftUIConfigurationTesting` product with `ConfigurationTestFixture` and `ProviderCompatibilityTest`.
-- Package traits `JSON` (default), `Logging`, `Reloading`, `CommandLineArguments`, `YAML` and `PropertyList`, forwarded to swift-configuration.
 
 ### Behavior
 

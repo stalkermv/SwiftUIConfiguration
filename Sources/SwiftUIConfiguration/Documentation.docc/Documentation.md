@@ -73,13 +73,21 @@ struct ContentView: View {
 
 ## Converting Values
 
-Built-in types (`String`, `Int`, `Double`, `Bool`, their arrays and optionals, and byte arrays)
-need no extra declaration. Neither do raw-value enums with a `String` or `Int` raw value, nor types
-that conform to `ExpressibleByConfigString` or `ExpressibleByConfigInt`, such as `URL`, `UUID`,
-`Date` and `Duration`.
+A key can hold any ``ConfigurationValue``: `String`, `Int`, `Double`, `Bool`, arrays of them,
+`[UInt8]`, `[[UInt8]]`, `URL`, `UUID`, `Date`, `Duration`, and optionals of all of these.
+Raw-value enums and `ExpressibleByConfigString` / `ExpressibleByConfigInt` types conform with
+one line:
 
-For anything else, pass a `parse:` closure. Its parameter type chooses the raw value it reads,
-`String` or `Int`:
+```swift
+enum Mode: String, ConfigurationValue {
+    case compact, expanded
+}
+```
+
+For anything else, pass a `parse:` closure. Its parameter type (any ``ConfigurationValue``, such
+as `String`, `Int`, `Double` or `[String]`) chooses the raw value that is read. Always write the
+parameter type out: in `{ .milliseconds($0) }` Swift may pick `Double` and then an integer value
+does not match.
 
 ```swift
 extension ConfigurationValues {
@@ -116,9 +124,9 @@ A Foundation parse strategy is passed as its `parse` method. The value only need
 ## Topics
 
 ### Essentials
-- <doc:Getting-Started>
-- <doc:Defining-Configuration-Keys>
-- <doc:Testing-Configuration-Providers>
+- <doc:GettingStarted>
+- <doc:DefiningConfigurationKeys>
+- <doc:TestingConfigurationProviders>
 
 ### Declaration and Values
 - ``ConfigurationValues``
@@ -131,7 +139,8 @@ A Foundation parse strategy is passed as its `parse` method. The value only need
 
 ### Descriptors
 - ``ConfigurationKey``
-- ``ConfigurationValueBinding``
+- ``ConfigurationValue``
+- ``ConfigurationArrayElement``
 - ``ConfigurationYield``
 
 ### Environment Integration

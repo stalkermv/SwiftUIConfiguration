@@ -132,7 +132,7 @@ struct ConfigStatusView: View {
 ## Topics
 
 ### Setting Up Your App
-- <doc:Defining-Configuration-Keys>
+- <doc:DefiningConfigurationKeys>
 
 ### Declaration and Values
 - ``ConfigurationValues``
