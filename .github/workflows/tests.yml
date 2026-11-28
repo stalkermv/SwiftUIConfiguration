@@ -19,6 +19,7 @@ jobs:
     # Swift 6.4.
     name: Test (Swift 6.2, strict concurrency)
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +40,12 @@ jobs:
 
   traits:
     name: Traits (${{ matrix.trait }})
-    runs-on: macos-15
+    # SwiftPM 6.2 cannot resolve the trait-gated upstream dependencies (Yams, swift-metrics),
+    # so the trait matrix runs on the current toolchain.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     strategy:
       fail-fast: false
       matrix:
@@ -75,5 +81,5 @@ jobs:
             all)     flags=(--enable-all-traits) ;;
             *)       flags=(--disable-default-traits --traits "${{ matrix.trait }}") ;;
           esac
-          xcrun swift build --build-tests "${flags[@]}"
-          xcrun swift test --parallel "${flags[@]}"
+          xcrun swift build --build-tests ${flags[@]+"${flags[@]}"}
+          xcrun swift test --parallel ${flags[@]+"${flags[@]}"}
