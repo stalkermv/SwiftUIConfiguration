@@ -2,6 +2,8 @@
 //  ProviderCompatibilityTestTests.swift
 //  SwiftUIConfigurationTestingTests
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import Configuration
 import Foundation
@@ -98,9 +100,6 @@ struct ProviderCompatibilityTestTests {
     @Test("Overrides are forwarded to upstream compatibility runner")
     func overridesForwarding() async throws {
         var values = ProviderCompatibilityTest.standardValues
-        // Replace the standard "Hello" string in the provider seed with "Custom Hello".
-        // Upstream ProviderCompatTest expects "Hello" by default; it only passes when
-        // the override ("Custom Hello") reaches all 5 validation phases.
         values[AbsoluteConfigKey(ConfigKey("string"))] = ConfigValue(.string("Custom Hello"), isSecret: false)
 
         let provider = MutableInMemoryProvider(initialValues: values)

@@ -2,6 +2,8 @@
 //  ConfigurationEntryMacroTests.swift
 //  SwiftUIConfigurationMacroTests
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import SwiftSyntaxMacros
 import SwiftSyntaxMacrosTestSupport
@@ -9,11 +11,6 @@ import SwiftUIConfigurationMacros
 import XCTest
 
 /// Expansion tests for `@ConfigurationEntry`.
-///
-/// The macro owns the key's storage, not its parsing: the declaration's own initializer
-/// carries the key, default value, and flags, and the expansion relocates it into a private
-/// static peer. These tests pin that relocation, because the peer is what keeps one descriptor
-/// instance per property.
 final class ConfigurationEntryMacroTests: XCTestCase {
     private let testMacros: [String: Macro.Type] = [
         "ConfigurationEntry": ConfigurationEntryMacro.self
@@ -135,9 +132,6 @@ final class ConfigurationEntryMacroTests: XCTestCase {
     }
 
     /// A qualified *value* type and a typealias are opaque to the macro.
-    ///
-    /// The macro inspects only the descriptor's own spelling, never `Value`, so a
-    /// module-qualified type and a typealias both pass through verbatim and are resolved by Swift.
     func testQualifiedValueTypeAndTypealiasAreNotInspected() {
         assertMacroExpansion(
             """

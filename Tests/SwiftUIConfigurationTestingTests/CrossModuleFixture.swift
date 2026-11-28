@@ -2,13 +2,12 @@
 //  CrossModuleFixture.swift
 //  SwiftUIConfigurationTestingTests
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import SwiftUI
 import SwiftUIConfigurationTesting
 
-// Compile-only verification: importing only SwiftUI and SwiftUIConfigurationTesting
-// provides ConfigValue, ConfigContent, AbsoluteConfigKey, and ConfigProvider
-// via the @_exported import Configuration boundary.
 private func verifyCrossModuleExportedTypes(
     value: ConfigValue,
     content: ConfigContent,
@@ -30,8 +29,6 @@ private struct CrossModuleConsumerView: View {
     }
 }
 
-// Compile-only proof that string-literal call sites with both arguments as string literals
-// resolve to ConfigValue and explicit String overload without ambiguity:
 private func verifyLiteralOverloadResolution(fixture: ConfigurationTestFixture) {
     fixture.setValue("value", forKey: "feature.enabled")
     fixture.removeValue(forKey: "feature.enabled")

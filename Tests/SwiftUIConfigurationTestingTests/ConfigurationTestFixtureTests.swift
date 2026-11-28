@@ -2,6 +2,8 @@
 //  ConfigurationTestFixtureTests.swift
 //  SwiftUIConfigurationTestingTests
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import Configuration
 import Foundation
@@ -50,14 +52,12 @@ struct ConfigurationTestFixtureTests {
     func mutationAndRemovalOverloads() {
         let fixture = ConfigurationTestFixture()
 
-        // String literal overload
         fixture.setValue(ConfigValue(.string("hello"), isSecret: false), forKey: "greeting")
         #expect(fixture.reader.string(forKey: "greeting") == "hello")
 
         fixture.removeValue(forKey: "greeting")
         #expect(fixture.reader.string(forKey: "greeting") == nil)
 
-        // Relative ConfigKey overload
         let relativeKey = ConfigKey("nested.setting")
         fixture.setValue(ConfigValue(.int(100), isSecret: false), forKey: relativeKey)
         #expect(fixture.reader.int(forKey: "nested.setting") == 100)
@@ -65,7 +65,6 @@ struct ConfigurationTestFixtureTests {
         fixture.removeValue(forKey: relativeKey)
         #expect(fixture.reader.int(forKey: "nested.setting") == nil)
 
-        // AbsoluteConfigKey overload
         let absoluteKey = AbsoluteConfigKey(["deep", "config"], context: [:])
         fixture.setValue(ConfigValue(.bool(true), isSecret: false), forKey: absoluteKey)
         #expect(fixture.reader.bool(forKey: "deep.config") == true)
@@ -78,11 +77,8 @@ struct ConfigurationTestFixtureTests {
     func referenceIdentityStability() {
         let fixture = ConfigurationTestFixture()
 
-        // The fixture owns exactly one reference and hands out the same one every time, so
-        // repeated installs reconcile against the same subscription contract.
         #expect(fixture.reference === fixture.reference)
 
-        // Disjoint fixtures stay independent: distinct instances must not share a contract.
         let fixtureA = ConfigurationTestFixture()
         let fixtureB = ConfigurationTestFixture()
         #expect(fixtureA.reference !== fixtureB.reference)
@@ -126,7 +122,6 @@ struct ConfigurationTestFixtureTests {
         let installedWithCustomContext = fixture.install(contentView, context: context)
         _ = installedWithCustomContext
 
-        // Repeated install calls reuse the same reference identity
         #expect(fixture.reference === reference)
     }
 

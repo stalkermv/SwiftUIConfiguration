@@ -2,17 +2,14 @@
 //  ConfigurationEntryDiagnostic.swift
 //  SwiftUIConfigurationMacros
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import SwiftDiagnostics
 import SwiftSyntax
 import SwiftSyntaxMacros
 
 /// A diagnostic emitted by `@ConfigurationEntry`.
-///
-/// The macro owns the domain checks it can actually make: it sees one declaration, its
-/// annotation, and its initializer. Constraints the compiler already enforces for accessor
-/// macros — an immutable binding, or more than one binding in the declaration — are the
-/// compiler's own diagnostics and are deliberately not restated here.
 enum ConfigurationEntryDiagnostic: String {
     case notAVariable
     case unsupportedModifier
@@ -54,9 +51,6 @@ enum ConfigurationEntryDiagnostic: String {
     }
 
     /// Emits this diagnostic anchored at `node`.
-    ///
-    /// The id is derived from the case alone, so two identical problems in two files produce the
-    /// same id without any shared state between expansions.
     func emit<Node: SyntaxProtocol>(at node: Node, in context: some MacroExpansionContext) {
         emit(node, text: text, in: context)
     }
@@ -89,9 +83,6 @@ enum ConfigurationEntryDiagnostic: String {
     }
 
     /// A `DiagnosticMessage` carrying this diagnostic's text and id.
-    ///
-    /// Ids are scoped by `MessageID` to the macro's own domain, so Swift can deduplicate a
-    /// repeated message without the macro caching anything between files.
     private struct Message: DiagnosticMessage {
         let text: String
         let id: String

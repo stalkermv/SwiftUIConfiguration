@@ -2,6 +2,8 @@
 //  ConfigurationEntryDiagnosticTests.swift
 //  SwiftUIConfigurationMacroTests
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import SwiftSyntaxMacros
 import SwiftSyntaxMacrosTestSupport
@@ -9,11 +11,6 @@ import SwiftUIConfigurationMacros
 import XCTest
 
 /// Diagnostic tests for `@ConfigurationEntry`.
-///
-/// These cover the domain checks the macro itself owns. Constraints the compiler already
-/// enforces for accessor macros — a `let` binding, or several bindings in one declaration —
-/// are compiler diagnostics and are exercised as negative compilation cases elsewhere, not
-/// duplicated here.
 final class ConfigurationEntryDiagnosticTests: XCTestCase {
     private let testMacros: [String: Macro.Type] = [
         "ConfigurationEntry": ConfigurationEntryMacro.self

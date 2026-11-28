@@ -2,14 +2,16 @@
 //  ConfigurationEntryMacro.swift
 //  SwiftUIConfigurationMacros
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import SwiftSyntax
 import SwiftSyntaxMacros
 
 /// Declares one configuration entry on `ConfigurationValues`.
 ///
-/// The declaration carries everything the descriptor needs — key, default, secret flag, and
-/// binding — in its own explicitly typed initializer:
+/// The declaration carries everything the descriptor needs (key, default and secret flag) in its
+/// own explicitly typed initializer:
 ///
 /// ```swift
 /// extension ConfigurationValues {
@@ -18,10 +20,8 @@ import SwiftSyntaxMacros
 /// }
 /// ```
 ///
-/// Expansion moves that initializer into one private static peer and turns the property into a
-/// computed getter over the peer, so every read returns the same descriptor instance. Nothing is
-/// inferred from the initializer's spelling: type aliases, qualified types, enum shorthands and
-/// empty collection literals are resolved by Swift, not by parsing the value.
+/// Expansion moves that initializer into a private static peer and turns the property into a
+/// getter over the peer, so every read returns the same descriptor instance.
 public struct ConfigurationEntryMacro: PeerMacro, AccessorMacro {
     /// The name prefix of the generated descriptor peer.
     static let peerPrefix = "__ConfigurationKey_"
@@ -31,7 +31,7 @@ public struct ConfigurationEntryMacro: PeerMacro, AccessorMacro {
         providingPeersOf declaration: some DeclSyntaxProtocol,
         in context: some MacroExpansionContext
     ) throws -> [DeclSyntax] {
-        // This role reports: it is the one that can explain a rejected declaration once.
+        // Only this role reports diagnostics, so each problem is reported once.
         guard let parsed = ParsedConfigurationEntry(declaration, in: context) else {
             return []
         }
@@ -49,11 +49,7 @@ public struct ConfigurationEntryMacro: PeerMacro, AccessorMacro {
         providingAccessorsOf declaration: some DeclSyntaxProtocol,
         in context: some MacroExpansionContext
     ) throws -> [AccessorDeclSyntax] {
-        // Validation is the same as the peer role's, but silent here: both roles expand for one
-        // attribute, so diagnosing in both would double every message.
         guard let parsed = ParsedConfigurationEntry(declaration, in: context, reporting: false) else {
-            // No getter. Referring to a peer that was never generated would not compile, and the
-            // peer role has already explained why the declaration was rejected.
             return []
         }
 
@@ -67,23 +63,9 @@ public struct ConfigurationEntryMacro: PeerMacro, AccessorMacro {
     }
 }
 
-/// A validated `@ConfigurationEntry` declaration, or nothing.
+/// A validated `@ConfigurationEntry` declaration.
 ///
-/// Validation lives here rather than in a separate parser type because a parsed entry is the only
-/// thing an expansion needs: there is no second operation for a namespace to host. Constructing
-/// one *is* the validation, so no caller can obtain expansion inputs without having run every
-/// check.
-///
-/// One failure is deliberately *not* diagnosed here. `MacroExpansionContext.lexicalContext`
-/// supplies the enclosing declarations, but with their member lists stripped out — so the macro
-/// can see that it sits inside a generic type, and can reject that, while it cannot see that a
-/// sibling member already uses the generated peer name. Detecting that collision is the
-/// compiler's job, because the collision can equally come from another file, which no macro
-/// role can see. Diagnosing it from partial evidence would risk rejecting a valid declaration.
-///
-/// - Parameter reporting: Whether this initializer emits diagnostics. The peer role passes `true`
-///   and reports once; the accessor role passes `false`, because diagnosing there as well would
-///   double every message for a declaration that only failed once.
+/// A name collision with the generated peer is left to the compiler, which sees every file.
 struct ParsedConfigurationEntry {
     /// The property's name, used to derive the peer name.
     let propertyName: String
@@ -155,9 +137,7 @@ struct ParsedConfigurationEntry {
             return nil
         }
 
-        // The descriptor peer is a static stored property, and Swift rejects those inside a
-        // generic type. `lexicalContext` carries each enclosing declaration with its members
-        // stripped, which is exactly enough: the generic parameter clause survives.
+        // The peer is a static stored property, which a generic type cannot have.
         if let generic = Self.enclosingGenericParameterClause(in: context) {
             reject(.unsupportedEnclosingContext, Syntax(generic))
             return nil
@@ -170,18 +150,10 @@ struct ParsedConfigurationEntry {
     }
 
     /// The generic parameter clause of the nearest enclosing type declaration, if it has one.
-    ///
-    /// `lexicalContext` is ordered innermost-first, so the first type declaration carrying a
-    /// generic parameter clause is the one that makes the expansion illegal. Function, closure,
-    /// extension and property contexts in the same list are skipped: none of them can make a
-    /// static stored property illegal on their own.
     private static func enclosingGenericParameterClause(
         in context: some MacroExpansionContext
     ) -> GenericParameterClauseSyntax? {
         for entry in context.lexicalContext {
-            // Each declaration kind spells the clause on its own node type, so they are read
-            // one by one. Struct, class, enum and actor all reject a static stored property
-            // inside a generic clause, which is exactly this check.
             if let typeDecl = entry.as(StructDeclSyntax.self),
                 let clause = typeDecl.genericParameterClause
             {
