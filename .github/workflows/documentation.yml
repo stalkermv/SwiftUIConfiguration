@@ -42,9 +42,7 @@ jobs:
           mkdir -p ./build/documentation
           for target in \
             SwiftUIConfiguration \
-            SwiftUIConfigurationTesting \
-            InfoPlistProvider \
-            XcodeConfigProvider
+            SwiftUIConfigurationTesting
           do
             echo "::group::$target"
             xcrun swift package --allow-writing-to-directory "./build/documentation/$target" \
@@ -71,8 +69,6 @@ jobs:
                 <ul>
                   <li><a href="SwiftUIConfiguration/documentation/swiftuiconfiguration/index.html">SwiftUIConfiguration</a></li>
                   <li><a href="SwiftUIConfigurationTesting/documentation/swiftuiconfigurationtesting/index.html">SwiftUIConfigurationTesting</a></li>
-                  <li><a href="InfoPlistProvider/documentation/infoplistprovider/index.html">InfoPlistProvider</a></li>
-                  <li><a href="XcodeConfigProvider/documentation/xcodeconfigprovider/index.html">XcodeConfigProvider</a></li>
                 </ul>
               </nav>
             </main>
@@ -83,9 +79,7 @@ jobs:
           test -f "./build/documentation/index.html"
           for target in \
             SwiftUIConfiguration \
-            SwiftUIConfigurationTesting \
-            InfoPlistProvider \
-            XcodeConfigProvider
+            SwiftUIConfigurationTesting
           do
             test -f "./build/documentation/$target/index.html"
             case "$target" in
@@ -94,12 +88,6 @@ jobs:
                 ;;
               SwiftUIConfigurationTesting)
                 landing="SwiftUIConfigurationTesting/documentation/swiftuiconfigurationtesting/index.html"
-                ;;
-              InfoPlistProvider)
-                landing="InfoPlistProvider/documentation/infoplistprovider/index.html"
-                ;;
-              XcodeConfigProvider)
-                landing="XcodeConfigProvider/documentation/xcodeconfigprovider/index.html"
                 ;;
             esac
             grep -Fq "href=\"$landing\"" ./build/documentation/index.html
