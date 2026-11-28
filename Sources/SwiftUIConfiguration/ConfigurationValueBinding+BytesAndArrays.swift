@@ -6,195 +6,123 @@
 import Configuration
 import Foundation
 
-// The built-in byte-valued and collection-valued bindings.
+// The built-in byte-valued and array-valued bindings.
 
 extension ConfigurationValueBinding where Value == [UInt8] {
-    /// Watches a byte sequence, falling back to the declared default.
-    public static var bytes: Self {
-        Self { reader, key, isSecret, defaultValue, yield in
-            try await reader.watchBytes(forKey: key, isSecret: isSecret, default: defaultValue) {
-                updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+    static var bytes: Self {
+        Self { reader, key, isSecret, fallback, yield in
+            try await reader.watchBytes(forKey: key, isSecret: isSecret, default: fallback) {
+                await forward($0, to: yield)
             }
         }
     }
-
 }
 
 extension ConfigurationValueBinding where Value == [[UInt8]] {
-    /// Watches an array of byte sequences, falling back to the declared default.
-    public static var byteChunkArray: Self {
-        Self { reader, key, isSecret, defaultValue, yield in
-            try await reader.watchByteChunkArray(forKey: key, isSecret: isSecret, default: defaultValue) {
-                updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+    static var byteChunkArray: Self {
+        Self { reader, key, isSecret, fallback, yield in
+            try await reader.watchByteChunkArray(forKey: key, isSecret: isSecret, default: fallback) {
+                await forward($0, to: yield)
             }
         }
     }
-
 }
 
 extension ConfigurationValueBinding where Value == [String] {
-    /// Watches a string array, falling back to the declared default.
-    public static var stringArray: Self {
-        Self { reader, key, isSecret, defaultValue, yield in
-            try await reader.watchStringArray(forKey: key, isSecret: isSecret, default: defaultValue) {
-                updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+    static var stringArray: Self {
+        Self { reader, key, isSecret, fallback, yield in
+            try await reader.watchStringArray(forKey: key, isSecret: isSecret, default: fallback) {
+                await forward($0, to: yield)
             }
         }
     }
-
 }
 
 extension ConfigurationValueBinding where Value == [Int] {
-    /// Watches an integer array, falling back to the declared default.
-    public static var intArray: Self {
-        Self { reader, key, isSecret, defaultValue, yield in
-            try await reader.watchIntArray(forKey: key, isSecret: isSecret, default: defaultValue) {
-                updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+    static var intArray: Self {
+        Self { reader, key, isSecret, fallback, yield in
+            try await reader.watchIntArray(forKey: key, isSecret: isSecret, default: fallback) {
+                await forward($0, to: yield)
             }
         }
     }
-
 }
 
 extension ConfigurationValueBinding where Value == [Double] {
-    /// Watches a floating-point array, falling back to the declared default.
-    public static var doubleArray: Self {
-        Self { reader, key, isSecret, defaultValue, yield in
-            try await reader.watchDoubleArray(forKey: key, isSecret: isSecret, default: defaultValue) {
-                updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+    static var doubleArray: Self {
+        Self { reader, key, isSecret, fallback, yield in
+            try await reader.watchDoubleArray(forKey: key, isSecret: isSecret, default: fallback) {
+                await forward($0, to: yield)
             }
         }
     }
-
 }
 
 extension ConfigurationValueBinding where Value == [Bool] {
-    /// Watches a Boolean array, falling back to the declared default.
-    public static var boolArray: Self {
-        Self { reader, key, isSecret, defaultValue, yield in
-            try await reader.watchBoolArray(forKey: key, isSecret: isSecret, default: defaultValue) {
-                updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+    static var boolArray: Self {
+        Self { reader, key, isSecret, fallback, yield in
+            try await reader.watchBoolArray(forKey: key, isSecret: isSecret, default: fallback) {
+                await forward($0, to: yield)
             }
         }
     }
-
 }
 
 extension ConfigurationValueBinding where Value == [UInt8]? {
-    /// Watches an optional byte sequence with no declared default.
-    ///
-    /// The specialization on `Value == [UInt8]?` selects this property, so it needs
-    /// no `as:` argument. The converted `optionalBytes` families stay generic and remain
-    /// reachable for every other converted element type.
-    public static var optionalBytes: ConfigurationValueBinding<[UInt8]?> {
+    static var optionalBytes: Self {
         Self { reader, key, isSecret, _, yield in
-            try await reader.watchBytes(forKey: key, isSecret: isSecret) { updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+            try await reader.watchBytes(forKey: key, isSecret: isSecret) {
+                await forward($0, to: yield)
             }
         }
     }
 }
 
 extension ConfigurationValueBinding where Value == [[UInt8]]? {
-    /// Watches an optional array of byte sequences with no declared default.
-    ///
-    /// The specialization on `Value == [[UInt8]]?` selects this property, so it needs
-    /// no `as:` argument. The converted `optionalByteChunkArray` families stay generic and remain
-    /// reachable for every other converted element type.
-    public static var optionalByteChunkArray: ConfigurationValueBinding<[[UInt8]]?> {
+    static var optionalByteChunkArray: Self {
         Self { reader, key, isSecret, _, yield in
-            try await reader.watchByteChunkArray(forKey: key, isSecret: isSecret) { updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+            try await reader.watchByteChunkArray(forKey: key, isSecret: isSecret) {
+                await forward($0, to: yield)
             }
         }
     }
 }
 
 extension ConfigurationValueBinding where Value == [String]? {
-    /// Watches an optional string array with no declared default.
-    ///
-    /// The specialization on `Value == [String]?` selects this property, so it needs
-    /// no `as:` argument. The converted `optionalStringArray` families stay generic and remain
-    /// reachable for every other converted element type.
-    public static var optionalStringArray: ConfigurationValueBinding<[String]?> {
+    static var optionalStringArray: Self {
         Self { reader, key, isSecret, _, yield in
-            try await reader.watchStringArray(forKey: key, isSecret: isSecret) { updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+            try await reader.watchStringArray(forKey: key, isSecret: isSecret) {
+                await forward($0, to: yield)
             }
         }
     }
 }
 
 extension ConfigurationValueBinding where Value == [Int]? {
-    /// Watches an optional integer array with no declared default.
-    ///
-    /// The specialization on `Value == [Int]?` selects this property, so it needs
-    /// no `as:` argument. The converted `optionalIntArray` families stay generic and remain
-    /// reachable for every other converted element type.
-    public static var optionalIntArray: ConfigurationValueBinding<[Int]?> {
+    static var optionalIntArray: Self {
         Self { reader, key, isSecret, _, yield in
-            try await reader.watchIntArray(forKey: key, isSecret: isSecret) { updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+            try await reader.watchIntArray(forKey: key, isSecret: isSecret) {
+                await forward($0, to: yield)
             }
         }
     }
 }
 
 extension ConfigurationValueBinding where Value == [Double]? {
-    /// Watches an optional floating-point array with no declared default.
-    ///
-    /// The specialization on `Value == [Double]?` selects this property, so it needs
-    /// no `as:` argument. The converted `optionalDoubleArray` families stay generic and remain
-    /// reachable for every other converted element type.
-    public static var optionalDoubleArray: ConfigurationValueBinding<[Double]?> {
+    static var optionalDoubleArray: Self {
         Self { reader, key, isSecret, _, yield in
-            try await reader.watchDoubleArray(forKey: key, isSecret: isSecret) { updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+            try await reader.watchDoubleArray(forKey: key, isSecret: isSecret) {
+                await forward($0, to: yield)
             }
         }
     }
 }
 
 extension ConfigurationValueBinding where Value == [Bool]? {
-    /// Watches an optional Boolean array with no declared default.
-    ///
-    /// The specialization on `Value == [Bool]?` selects this property, so it needs
-    /// no `as:` argument. The converted `optionalBoolArray` families stay generic and remain
-    /// reachable for every other converted element type.
-    public static var optionalBoolArray: ConfigurationValueBinding<[Bool]?> {
+    static var optionalBoolArray: Self {
         Self { reader, key, isSecret, _, yield in
-            try await reader.watchBoolArray(forKey: key, isSecret: isSecret) { updates in
-                for await value in updates {
-                    await yield(.success(value))
-                }
+            try await reader.watchBoolArray(forKey: key, isSecret: isSecret) {
+                await forward($0, to: yield)
             }
         }
     }

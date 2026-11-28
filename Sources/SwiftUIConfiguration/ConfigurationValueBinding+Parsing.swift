@@ -6,123 +6,123 @@
 import Configuration
 import Foundation
 
-// The strategy bindings' typed watch loops.
+// Every converted value (a `parse:` closure, a raw-value enum, an `ExpressibleByConfigString` or
+// `ExpressibleByConfigInt` type) goes through the loop below, so they all behave the same way:
 //
-// Each loop owns its `for await` over one of Apple's optional reader overloads — the same
-// `watchString`/`watchInt` calls the existing `.optionalString`/`.optionalInt` bindings make, with
-// no declared default — and decides the binding's whole emission policy itself.
-//
-// Owning the loop is the point. Composing a parse closure *into* another binding's yield callback
-// cannot end the underlying subscription: a `return` from that callback returns from the callback,
-// while the enclosing watch keeps consuming the provider. A parser that signals "stop" would then
-// silence one emission and nothing more, and the subscription would keep its resource and keep
-// parsing. Here, returning from the loop ends the binding's watch, which ends the updates sequence
-// upstream.
-//
-// Three rules shape every branch, and each is checked where it can be:
-//
-//   * Cancellation is checked before parsing, after parsing, and immediately before *every* yield.
-//     An emission that begins after the task is cancelled would publish into a torn-down storage,
-//     so the guard sits between the decision to publish and the publish itself.
-//   * A parser-thrown `CancellationError` returns from the loop quietly: no failure is published.
-//     Any other thrown error publishes one failure and the loop continues on the same subscription.
-//   * Absence — a missing key, a wrong source type, or a provider error the reader collapsed — is
-//     what the optional overloads report. It resolves against the binding's own declared default,
-//     which is the only value whose type matches `Output`: a default-backed key emits its default,
-//     and a lifted key's default is `nil`, so absence stays outer `.none`.
-//
-// An outer watch or setup failure is not a parse failure. It propagates untouched, and it is never
-// masked, because masking is this library's promise about its own parse errors only.
+//   * A missing key emits the descriptor's declared default (`nil` for an optional key).
+//   * A value that fails to convert publishes `.failed` and keeps the last good value; the watch
+//     continues, so a later valid value recovers.
+//   * A secret key reports `SecretParseError` instead of the original error, so the raw value
+//     never reaches the projection.
+//   * A parser that throws `CancellationError` ends the watch quietly.
 
 extension ConfigurationValueBinding {
-    /// Watches a configuration string and parses each value with `parse`.
-    ///
-    /// - Parameter parse: Converts one raw string into the binding's value.
-    ///
-    /// Secret masking reads the `isSecret` the runtime hands this binding's watch, which is the
-    /// descriptor's own flag — there is no second source for it here.
-    internal static func parseString<Output: Sendable>(
-        _ parse: @escaping @Sendable (String) throws -> Output
-    ) -> ConfigurationValueBinding<Output> {
-        ConfigurationValueBinding<Output> { reader, key, isSecret, defaultValue, yield in
+    /// Watches a configuration string and converts each value with `parse`.
+    static func parseString(
+        _ parse: @escaping @Sendable (String) throws -> Value
+    ) -> Self {
+        Self { reader, key, isSecret, fallback, yield in
             try await reader.watchString(forKey: key, isSecret: isSecret) { updates in
-                for await input in updates {
-                    guard !Task.isCancelled else { return }
-
-                    guard let input else {
-                        // Absence emits the declared default and stays a successful emission.
-                        if Task.isCancelled { return }
-                        await yield(.success(defaultValue))
-                        continue
-                    }
-
-                    let parsed: Output
-                    do {
-                        parsed = try parse(input)
-                    } catch is CancellationError {
-                        // The parser asked for a quiet stop. Return ends this watch, which ends the
-                        // updates sequence above it.
-                        return
-                    } catch {
-                        if Task.isCancelled { return }
-                        await yield(.failure(isSecret ? SecretParseError() : error))
-                        continue
-                    }
-
-                    if Task.isCancelled { return }
-                    await yield(.success(parsed))
-                }
+                await parseUpdates(updates, isSecret: isSecret, fallback: fallback, parse: parse, yield: yield)
             }
         }
     }
 
-    /// Watches a configuration integer and parses each value with `parse`.
-    ///
-    /// Identical in policy to ``parseString(_:)``; it exists separately because the reader exposes
-    /// a distinct integer overload rather than one generic reader.
-    internal static func parseInt<Output: Sendable>(
-        _ parse: @escaping @Sendable (Int) throws -> Output
-    ) -> ConfigurationValueBinding<Output> {
-        ConfigurationValueBinding<Output> { reader, key, isSecret, defaultValue, yield in
+    /// Watches a configuration integer and converts each value with `parse`.
+    static func parseInt(
+        _ parse: @escaping @Sendable (Int) throws -> Value
+    ) -> Self {
+        Self { reader, key, isSecret, fallback, yield in
             try await reader.watchInt(forKey: key, isSecret: isSecret) { updates in
-                for await input in updates {
-                    guard !Task.isCancelled else { return }
-
-                    guard let input else {
-                        if Task.isCancelled { return }
-                        await yield(.success(defaultValue))
-                        continue
-                    }
-
-                    let parsed: Output
-                    do {
-                        parsed = try parse(input)
-                    } catch is CancellationError {
-                        return
-                    } catch {
-                        if Task.isCancelled { return }
-                        await yield(.failure(isSecret ? SecretParseError() : error))
-                        continue
-                    }
-
-                    if Task.isCancelled { return }
-                    await yield(.success(parsed))
-                }
+                await parseUpdates(updates, isSecret: isSecret, fallback: fallback, parse: parse, yield: yield)
             }
+        }
+    }
+
+    private static func parseUpdates<Input>(
+        _ updates: some AsyncSequence<Input?, Never>,
+        isSecret: Bool,
+        fallback: Value,
+        parse: (Input) throws -> Value,
+        yield: ConfigurationYield<Value>
+    ) async {
+        for await input in updates {
+            guard !Task.isCancelled else { return }
+
+            let result: Result<Value, any Error>
+            if let input {
+                do {
+                    result = .success(try parse(input))
+                } catch is CancellationError {
+                    return
+                } catch {
+                    result = .failure(isSecret ? SecretParseError() : error)
+                }
+            } else {
+                result = .success(fallback)
+            }
+
+            // Re-check after parsing: an emission must not publish into a torn-down storage.
+            guard !Task.isCancelled else { return }
+            await yield(result)
         }
     }
 }
 
-/// The failure a secret key reports in place of a parser's own error.
+/// The failure a secret key reports in place of a conversion error.
 ///
-/// It retains no raw input, no default, no key, no strategy and no underlying error, so neither its
-/// text nor reflection over it can expose what it replaced. A non-secret key keeps its original
-/// error untouched, and this type says nothing about upstream watch, setup or reporter failures,
-/// which keep their existing contracts.
-private struct SecretParseError: Error, CustomStringConvertible, LocalizedError {
+/// It holds nothing (no raw input, key or underlying error), so neither its text nor reflection
+/// over it can reveal the value it replaced.
+struct SecretParseError: Error, CustomStringConvertible, LocalizedError {
     var description: String {
         "The configuration value could not be parsed."
     }
 
     var errorDescription: String? { description }
+}
+
+/// The failure reported when a raw configuration value has no matching `Value`.
+///
+/// Used by the automatic raw-value and `ExpressibleByConfig*` conversions. Secret keys never
+/// surface it: the parse loop replaces it with ``SecretParseError``.
+struct ConfigurationConversionError: Error, CustomStringConvertible, LocalizedError {
+    let rawValue: String
+    let typeName: String
+
+    init(rawValue: some CustomStringConvertible, type: Any.Type) {
+        self.rawValue = rawValue.description
+        self.typeName = String(describing: type)
+    }
+
+    var description: String {
+        "The configuration value \"\(rawValue)\" cannot be converted to \(typeName)."
+    }
+
+    var errorDescription: String? { description }
+}
+
+extension ConfigurationValueBinding {
+    /// Watches a configuration string and converts it with a failable initializer.
+    ///
+    /// A string that `make` rejects is reported as a ``ConfigurationConversionError``.
+    static func string(converting make: @escaping @Sendable (String) -> Value?) -> Self {
+        parseString { raw in
+            guard let value = make(raw) else {
+                throw ConfigurationConversionError(rawValue: raw, type: Value.self)
+            }
+            return value
+        }
+    }
+
+    /// Watches a configuration integer and converts it with a failable initializer.
+    ///
+    /// An integer that `make` rejects is reported as a ``ConfigurationConversionError``.
+    static func int(converting make: @escaping @Sendable (Int) -> Value?) -> Self {
+        parseInt { raw in
+            guard let value = make(raw) else {
+                throw ConfigurationConversionError(rawValue: raw, type: Value.self)
+            }
+            return value
+        }
+    }
 }

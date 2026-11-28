@@ -93,7 +93,7 @@ final class ConfigurationEntryMacroTests: XCTestCase {
             """
             extension ConfigurationValues {
                 @ConfigurationEntry
-                var endpoint: ConfigurationKey<URL> = .init(ConfigKey("api.url", context: ["region": "eu"]), default: URL(string: "https://eu.example.com")!, binding: .string(as: URL.self))
+                var endpoint: ConfigurationKey<URL> = .init(ConfigKey("api.url", context: ["region": "eu"]), default: URL(string: "https://eu.example.com")!)
             }
             """,
             expandedSource: """
@@ -104,7 +104,7 @@ final class ConfigurationEntryMacroTests: XCTestCase {
                     }
                 }
 
-                private static let __ConfigurationKey_endpoint: ConfigurationKey<URL> = .init(ConfigKey("api.url", context: ["region": "eu"]), default: URL(string: "https://eu.example.com")!, binding: .string(as: URL.self))
+                private static let __ConfigurationKey_endpoint: ConfigurationKey<URL> = .init(ConfigKey("api.url", context: ["region": "eu"]), default: URL(string: "https://eu.example.com")!)
             }
             """,
             macros: testMacros

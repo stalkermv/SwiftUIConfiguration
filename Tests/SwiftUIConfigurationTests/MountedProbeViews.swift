@@ -19,16 +19,11 @@ extension ConfigurationValues {
     @ConfigurationEntry
     var mountedEndpoint: ConfigurationKey<URL> = .init(
         "mounted.endpoint",
-        default: URL(string: "https://declared.example.com")!,
-        binding: .string(as: URL.self)
+        default: URL(string: "https://declared.example.com")!
     )
 
     @ConfigurationEntry
-    var mountedOptionalEndpoint: ConfigurationKey<URL?> = .init(
-        "mounted.optionalEndpoint",
-        default: nil,
-        binding: .optionalString(as: URL.self)
-    )
+    var mountedOptionalEndpoint: ConfigurationKey<URL?> = .init("mounted.optionalEndpoint")
 
     @ConfigurationEntry
     var mountedTags: ConfigurationKey<[String]> = .init("mounted.tags", default: ["declared"])

@@ -60,33 +60,6 @@ struct TestExpressibleInt: ExpressibleByConfigInt, Sendable, Equatable {
     }
 }
 
-/// A type conforming to both conversion protocols, each of which converts it differently.
-///
-/// `as:` uses `ExpressibleByConfigString`, which here parses the description; `rawRepresentable:`
-/// uses `RawRepresentable`, which round-trips the raw value. Keeping the two conversions
-/// observably different is what makes the dual-conformance test meaningful: if both labels
-/// resolved to the same overload, the test could not tell them apart.
-enum TestDualConformer: String, ExpressibleByConfigString, Sendable, Equatable {
-    case first = "first"
-    case second = "second"
-    case other = "raw-value"
-
-    /// Parses an upstream string, deliberately resolving differently from the raw value.
-    ///
-    /// `"first"` is not a raw value of this type, so the protocol path falls back to the case
-    /// whose description matches, which is `.other`. That divergence from `rawRepresentable:`
-    /// is exactly what the dual-conformance test asserts.
-    init(expressible: String) {
-        self = .other
-    }
-
-    init?(configString: String) {
-        self = .other
-    }
-
-    var description: String { rawValue }
-}
-
 struct TestCustomError: Error, Sendable, Equatable {
     let message: String
 }

@@ -47,9 +47,4 @@ enum StandardTypeKeys {
 
     static let optionalTimeout: ConfigurationKey<Duration?> =
         .init(ConfigKey("standard.optionalTimeout"))
-
-    static let endpointMirrors = ConfigurationKey<[URL]>(
-        ConfigKey("standard.endpointMirrors"),
-        default: []
-    )
 }

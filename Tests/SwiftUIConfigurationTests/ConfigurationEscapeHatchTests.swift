@@ -9,17 +9,13 @@ import Testing
 
 @testable import SwiftUIConfiguration
 
-/// Positive controls for the explicit escape hatches.
-///
-/// A value conforming to two automatic protocols has no single automatic answer, so the automatic
-/// initializer is ambiguous for it and a developer must name the conversion. These tests prove
-/// both named spellings work and stay observably different, which is what makes the ambiguity
-/// controls in the private negative package meaningful: the escape hatch is not a formality.
-
+/// A type conforming to two automatic conversions has no single automatic answer, so the
+/// automatic initializer is ambiguous for it. `parse:` names the conversion explicitly; these
+/// tests prove both choices work and stay observably different.
 @Suite("Configuration Escape Hatch Tests", .tags(.descriptor))
 struct ConfigurationEscapeHatchTests {
-    /// A string-backed type that is also `ExpressibleByConfigString`, converting differently for
-    /// each: the protocol path always resolves to `.other`, while the raw path round-trips.
+    /// String-backed and `ExpressibleByConfigString`: the protocol path always resolves to
+    /// `.other`, the raw path round-trips.
     enum DualString: String, ExpressibleByConfigString, Sendable, Equatable {
         case first = "first"
         case second = "second"
@@ -29,7 +25,7 @@ struct ConfigurationEscapeHatchTests {
         var description: String { rawValue }
     }
 
-    /// An integer-backed type that is also `ExpressibleByConfigInt`, with the same divergence.
+    /// Integer-backed and `ExpressibleByConfigInt`, with the same divergence.
     enum DualInt: Int, ExpressibleByConfigInt, Sendable, Equatable {
         case low = 1
         case high = 3
@@ -38,77 +34,70 @@ struct ConfigurationEscapeHatchTests {
         var configInt: Int { rawValue }
     }
 
-    @Test("The designated binding initializer resolves a dual string conformer by label")
-    func designatedBindingResolvesByLabel() async {
+    struct UnknownValue: Error {}
+
+    @Test("parse: resolves a dual string conformer either way")
+    func dualString() async {
         let values = ["escape.dualString": ConfigValue(.string("second"), isSecret: false)]
 
-        // `as:` selects the ExpressibleByConfigString path, which always resolves to `.other`.
         let viaExpressible = ConfigurationKey(
-            ConfigKey("escape.dualString"),
+            "escape.dualString",
             default: DualString.first,
-            binding: .string(as: DualString.self)
+            parse: { (raw: String) in
+                guard let value = DualString(configString: raw) else { throw UnknownValue() }
+                return value
+            }
         )
-        #expect(
-            await ConfigurationDescriptorTests.firstEmission(viaExpressible, in: values)
-                .isEmitting(.other)
-        )
+        #expect(await ParseEmissions.first(viaExpressible, in: values).isSuccess(.other))
 
-        // `rawRepresentable:` selects the raw path, which round-trips to `.second`.
         let viaRaw = ConfigurationKey(
-            ConfigKey("escape.dualString"),
+            "escape.dualString",
             default: DualString.first,
-            binding: .string(rawRepresentable: DualString.self)
+            parse: { (raw: String) in
+                guard let value = DualString(rawValue: raw) else { throw UnknownValue() }
+                return value
+            }
         )
-        #expect(
-            await ConfigurationDescriptorTests.firstEmission(viaRaw, in: values).isEmitting(.second)
-        )
+        #expect(await ParseEmissions.first(viaRaw, in: values).isSuccess(.second))
     }
 
-    @Test("The designated binding initializer resolves a dual integer conformer by label")
-    func designatedBindingResolvesIntegerByLabel() async {
+    @Test("parse: resolves a dual integer conformer either way")
+    func dualInt() async {
         let values = ["escape.dualInt": ConfigValue(.int(1), isSecret: false)]
 
         let viaExpressible = ConfigurationKey(
-            ConfigKey("escape.dualInt"),
+            "escape.dualInt",
             default: DualInt.low,
-            binding: .int(as: DualInt.self)
+            parse: { (raw: Int) in
+                guard let value = DualInt(configInt: raw) else { throw UnknownValue() }
+                return value
+            }
         )
-        #expect(
-            await ConfigurationDescriptorTests.firstEmission(viaExpressible, in: values)
-                .isEmitting(.high)
-        )
+        #expect(await ParseEmissions.first(viaExpressible, in: values).isSuccess(.high))
 
         let viaRaw = ConfigurationKey(
-            ConfigKey("escape.dualInt"),
+            "escape.dualInt",
             default: DualInt.high,
-            binding: .int(rawRepresentable: DualInt.self)
+            parse: { (raw: Int) in
+                guard let value = DualInt(rawValue: raw) else { throw UnknownValue() }
+                return value
+            }
         )
-        #expect(
-            await ConfigurationDescriptorTests.firstEmission(viaRaw, in: values).isEmitting(.low)
-        )
+        #expect(await ParseEmissions.first(viaRaw, in: values).isSuccess(.low))
     }
 
-    @Test("Optional forms of both escape hatches also resolve by label")
-    func optionalEscapeHatches() async {
-        let values = ["escape.dualStringOptional": ConfigValue(.string("first"), isSecret: false)]
-
-        let viaExpressible: ConfigurationKey<DualString?> = ConfigurationKey(
-            ConfigKey("escape.dualStringOptional"),
-            default: nil,
-            binding: .optionalString(as: DualString.self)
-        )
-        #expect(
-            await ConfigurationDescriptorTests.firstEmission(viaExpressible, in: values)
-                .isEmitting(.other)
+    @Test("The optional parse: form resolves a dual conformer and reports absence as nil")
+    func optionalDual() async {
+        let key: ConfigurationKey<DualString?> = .init(
+            "escape.dualStringOptional",
+            parse: { (raw: String) in
+                guard let value = DualString(rawValue: raw) else { throw UnknownValue() }
+                return value
+            }
         )
 
-        let viaRaw: ConfigurationKey<DualString?> = ConfigurationKey(
-            ConfigKey("escape.dualStringOptional"),
-            default: nil,
-            binding: .optionalString(rawRepresentable: DualString.self)
-        )
-        #expect(
-            await ConfigurationDescriptorTests.firstEmission(viaRaw, in: values).isEmitting(.first)
-        )
+        let present = ["escape.dualStringOptional": ConfigValue(.string("first"), isSecret: false)]
+        #expect(await ParseEmissions.first(key, in: present).isSuccess(.first))
+        #expect(await ParseEmissions.first(key, in: [:]).isSuccess(nil))
     }
 }

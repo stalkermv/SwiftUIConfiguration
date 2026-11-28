@@ -6,15 +6,13 @@ Create type-safe configuration key declarations for your application.
 
 In SwiftUIConfiguration, configuration entries are declared on `ConfigurationValues` using the
 `@ConfigurationEntry` macro. The macro preserves the property's typed descriptor initializer in a
-stable private peer and exposes that `ConfigurationKey<Value>` through a typed key path. Swift's
-type checker selects the appropriate `ConfigurationValueBinding` witness from the initializer and
-declared value type.
+stable private peer and exposes that `ConfigurationKey<Value>` through a typed key path. The
+declared value type picks the matching initializer, so the value type is written once.
 
 ### Declaring Entries with `@ConfigurationEntry`
 
 Extend `ConfigurationValues` and apply the argument-free `@ConfigurationEntry` macro. The
-property's typed initializer is the single declaration of its upstream key, default, flags, and
-binding:
+property's initializer declares its upstream key, default and flags:
 
 ```swift
 import Foundation
@@ -38,23 +36,18 @@ extension ConfigurationValues {
 }
 ```
 
-### Built-in Binding Selection
+### Supported Value Types
 
-When the `binding:` argument is omitted, the declared `ConfigurationKey<T>` type selects the
-built-in reader witness. Swift type-checks the initializer against that declared type, so type
-aliases, qualified types, enum shorthand, and empty collection literals keep their normal Swift
-context:
+Without any extra argument, a key can hold:
 
-| Declared Type `T` | Inferred Binding Witness |
-|---|---|
-| `String`, `Int`, `Double`, `Bool` | `.string`, `.int`, `.double`, `.bool` |
-| `String?`, `Int?`, `Double?`, `Bool?` (or `Optional<T>`) | `.optionalString`, `.optionalInt`, `.optionalDouble`, `.optionalBool` |
-| `[String]`, `[Int]`, `[Double]`, `[Bool]` (or `Array<T>`) | `.stringArray`, `.intArray`, `.doubleArray`, `.boolArray` |
-| `[String]?`, `[Int]?`, etc. (or `Optional<Array<T>>`) | `.optionalStringArray`, `.optionalIntArray`, etc. |
-| `[UInt8]`, `[[UInt8]]` | `.bytes`, `.byteChunkArray` |
-| `[UInt8]?`, `[[UInt8]]?` (or `Optional<...>`) | `.optionalBytes`, `.optionalByteChunkArray` |
+- `String`, `Int`, `Double`, `Bool`, and arrays of them;
+- `[UInt8]` and `[[UInt8]]`;
+- a raw-value enum whose `RawValue` is `String` or `Int`;
+- a type conforming to `ExpressibleByConfigString` or `ExpressibleByConfigInt`, such as `URL`,
+  `UUID`, `Date` or `Duration`;
+- an optional of any of the above.
 
-> **Note:** Array types with optional elements, such as `[String?]` or `[Int?]`, cannot be automatically inferred and require an explicit `binding:` argument.
+Any other type takes a `parse:` closure (see below).
 
 ### Optional Configuration Values
 
@@ -68,12 +61,7 @@ extension ConfigurationValues {
 }
 ```
 
-There is a reason to keep the two apart. A key that was never configured reports `nil`, because
-there is no value to report; a key whose *parser* returned `nil` reports a live value that happens
-to be absent. When a strategy's `Output` is itself optional, the lifted key becomes
-`ConfigurationKey<T??>`, and those three states stay distinguishable. This is optional lifting
-of an optional `Output`; a default-backed key whose `Output` is non-optional gains no extra
-layer. The older `default: nil` spelling still compiles but is deprecated.
+A missing key reads as `nil`. For a non-optional value, declare a `default:` instead.
 
 ### Secret Values
 
@@ -94,11 +82,9 @@ Secret values are:
 - Redacted in logs;
 - Protected in debugging tools and access reports.
 
-### Custom Bindings and Type Conversions
+### Converted Values
 
-A `RawRepresentable` enum needs no `binding:` when its `RawValue` is `String` or `Int`, and neither
-does a standard type — `URL` is already
-`ExpressibleByConfigString`, so the declared type selects the converter:
+A raw-value enum and a standard type such as `URL` need no extra argument:
 
 ```swift
 public enum ServerEnvironment: String, Sendable {
@@ -121,47 +107,49 @@ extension ConfigurationValues {
 }
 ```
 
-Name a `binding:` explicitly when a type qualifies for more than one automatic conversion and
-Swift cannot choose between them, or when supplying a custom parser watch or unsupported raw shape.
-For example, a type that is both `ExpressibleByConfigInt` and `RawRepresentable` with an `Int` raw
-value has two applicable integer conversions:
+An unknown raw value (say, `"qa"` for `ServerEnvironment`) is a conversion failure: `phase`
+becomes `.failed` and the last good value stays.
+
+Use `parse:` for any other conversion. The closure's parameter type (`String` or `Int`) decides
+which raw value is read:
 
 ```swift
-public enum Mode: Int, Sendable, ExpressibleByConfigInt {
-    case compact = 1
-    case expanded = 2
+extension ConfigurationValues {
+    @ConfigurationEntry
+    public var retryDelay: ConfigurationKey<Duration> = .init(
+        "api.retryDelayMilliseconds",
+        default: .seconds(2),
+        parse: { (milliseconds: Int) in .milliseconds(milliseconds) }
+    )
 
-    public init?(configInt: Int) {
-        self.init(rawValue: configInt)
-    }
-
-    public var configInt: Int { rawValue }
+    @ConfigurationEntry
+    public var launchDate: ConfigurationKey<Date?> = .init(
+        "app.launchDate",
+        parse: Date.ISO8601FormatStyle.iso8601.parse
+    )
 }
+```
 
+`parse:` also settles a type that matches two automatic conversions, for example an `Int` enum
+that is also `ExpressibleByConfigInt`. Swift cannot choose between them, so name the one you
+want:
+
+```swift
 extension ConfigurationValues {
     @ConfigurationEntry
     public var mode: ConfigurationKey<Mode> = .init(
         "app.mode",
         default: .compact,
-        binding: .int(rawRepresentable: Mode.self)
+        parse: { (raw: Int) in
+            guard let mode = Mode(rawValue: raw) else { throw ModeError.unknown(raw) }
+            return mode
+        }
     )
 }
 ```
 
-The macro does not parse or infer the initializer's spelling. The declaration's
-`ConfigurationKey<Value>` type and initializer are checked by Swift together, so normal contextual
-typing applies.
-
-### Manual Descriptor Escape Hatch
-
-For dynamic descriptors, code generators, or custom test harnesses, you can still construct `ConfigurationKey` descriptors directly without using macros:
-
-```swift
-let manualKey = ConfigurationKey(
-    ConfigKey("api.customEndpoint"),
-    default: "https://custom.example.com"
-)
-```
+For a watch that `parse:` cannot express, create a ``ConfigurationValueBinding`` with
+``ConfigurationValueBinding/init(watch:)`` and pass it as `binding:`.
 
 ## Topics
 

@@ -9,19 +9,18 @@ import SwiftUI
 
 @testable import SwiftUIConfiguration
 
-// A mounted view that renders a strategy-built key's non-Equatable fields plus its live phase.
+// A mounted view that renders a parsed key's non-Equatable fields plus its live phase.
 //
 // The value cannot be compared, so the view renders each field as text and reports the projection's
 // phase and timestamp. That is deliberate: a probe requiring `Equatable` would force the very
-// conformance the strategy surface exists to avoid, and would then be testing a weaker claim than
-// the one slice B needs.
+// conformance `parse:` keys do not require.
 
 extension ConfigurationValues {
     @ConfigurationEntry
     var mountedRetryPolicy: ConfigurationKey<MountedRetryPolicy> = .init(
         "mounted.retryPolicy",
         default: MountedRetryPolicy(milliseconds: 250, attempts: 5),
-        strategy: MountedRetryPolicyStrategy()
+        parse: MountedRetryPolicy.init(milliseconds:)
     )
 }
 
@@ -37,11 +36,11 @@ struct MountedRetryPolicy: Sendable {
     }
 }
 
-/// Parses a raw millisecond count into a ``MountedRetryPolicy``.
-struct MountedRetryPolicyStrategy: ConfigurationParseStrategy {
-    func parse(_ input: Int) throws -> MountedRetryPolicy {
+extension MountedRetryPolicy {
+    /// Parses a raw millisecond count, rejecting values outside one minute.
+    init(milliseconds input: Int) throws {
         guard 1...60_000 ~= input else { throw MountedRetryPolicyError(input) }
-        return MountedRetryPolicy(milliseconds: input, attempts: 5)
+        self.init(milliseconds: input, attempts: 5)
     }
 }
 

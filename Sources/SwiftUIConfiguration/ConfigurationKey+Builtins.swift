@@ -5,13 +5,8 @@
 
 import Foundation
 
-// Constrained convenience initializers for the ten built-in upstream scalar value forms, each with a
-// declared default.
-//
-// The constraint on each initializer is what selects the typed reader witness at construction, so
-// no inference happens inside a generic watch. The matching optional forms live in
-// `ConfigurationKey+OptionalBuiltins.swift`, which owns the canonical nil-only spellings and the
-// deprecated initial-default overloads.
+// Initializers for the ten built-in value forms with a declared default. The optional forms
+// live in `ConfigurationKey+OptionalBuiltins.swift`.
 
 extension ConfigurationKey where Value == String {
     /// Creates a descriptor for a string value with a declared default.

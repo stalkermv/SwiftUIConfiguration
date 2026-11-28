@@ -9,196 +9,115 @@ import Testing
 
 @testable import SwiftUIConfiguration
 
-/// Coverage for the sixteen automatic construction families.
+/// Automatic conversions: raw-value enums and `ExpressibleByConfigString` /
+/// `ExpressibleByConfigInt` types, scalar and optional.
 ///
-/// Every descriptor here is built through a constrained initializer with no explicit `binding:`,
-/// and every assertion drives the real upstream watch rather than reading a self-reported label:
-/// a family wired to the wrong upstream method emits a different type or value and fails.
+/// Every assertion drives the real upstream watch, so a key wired to the wrong reader emits a
+/// different value and fails.
 @Suite("Configuration Automatic Family Tests", .tags(.descriptor))
 struct ConfigurationAutomaticFamilyTests {
-    // MARK: ExpressibleByConfigString
-
-    @Test("ExpressibleByConfigString reads all four shapes")
-    func expressibleStringFamilies() async {
+    @Test("ExpressibleByConfigString reads scalar and optional keys")
+    func expressibleString() async {
         let values: [String: ConfigValue] = [
             "auto.textValue": .init(.string("live"), isSecret: false),
             "auto.optionalTextValue": .init(.string("live-optional"), isSecret: false),
-            "auto.textValues": .init(.stringArray(["a", "b"]), isSecret: false),
-            "auto.optionalTextValues": .init(.stringArray(["c"]), isSecret: false),
         ]
 
         #expect(
-            await Self.first(AutomaticFamilyKeys.textValue, in: values)
-                .isEmitting(TestExpressibleString(configString: "live")!)
+            await ParseEmissions.first(AutomaticFamilyKeys.textValue, in: values)
+                .isSuccess(TestExpressibleString(configString: "live")!)
         )
         #expect(
-            await Self.first(AutomaticFamilyKeys.optionalTextValue, in: values)
-                .isEmitting(TestExpressibleString(configString: "live-optional"))
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.textValues, in: values)
-                .isEmitting([
-                    TestExpressibleString(configString: "a")!,
-                    TestExpressibleString(configString: "b")!,
-                ])
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalTextValues, in: values)
-                .isEmitting([TestExpressibleString(configString: "c")!])
+            await ParseEmissions.first(AutomaticFamilyKeys.optionalTextValue, in: values)
+                .isSuccess(TestExpressibleString(configString: "live-optional"))
         )
     }
 
-    // MARK: ExpressibleByConfigInt
-
-    @Test("ExpressibleByConfigInt reads all four shapes")
-    func expressibleIntFamilies() async {
+    @Test("ExpressibleByConfigInt reads scalar and optional keys")
+    func expressibleInt() async {
         let values: [String: ConfigValue] = [
             "auto.integerValue": .init(.int(9), isSecret: false),
             "auto.optionalIntegerValue": .init(.int(8), isSecret: false),
-            "auto.integerValues": .init(.intArray([1, 2]), isSecret: false),
-            "auto.optionalIntegerValues": .init(.intArray([3]), isSecret: false),
         ]
 
         #expect(
-            await Self.first(AutomaticFamilyKeys.integerValue, in: values)
-                .isEmitting(TestExpressibleInt(configInt: 9)!)
+            await ParseEmissions.first(AutomaticFamilyKeys.integerValue, in: values)
+                .isSuccess(TestExpressibleInt(configInt: 9)!)
         )
         #expect(
-            await Self.first(AutomaticFamilyKeys.optionalIntegerValue, in: values)
-                .isEmitting(TestExpressibleInt(configInt: 8))
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.integerValues, in: values)
-                .isEmitting([
-                    TestExpressibleInt(configInt: 1)!,
-                    TestExpressibleInt(configInt: 2)!,
-                ])
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalIntegerValues, in: values)
-                .isEmitting([TestExpressibleInt(configInt: 3)!])
+            await ParseEmissions.first(AutomaticFamilyKeys.optionalIntegerValue, in: values)
+                .isSuccess(TestExpressibleInt(configInt: 8))
         )
     }
 
-    // MARK: RawRepresentable<String>
-
-    @Test("RawRepresentable<String> reads all four shapes")
-    func rawStringFamilies() async {
+    @Test("Raw-value enums read scalar and optional keys")
+    func rawValues() async {
         let values: [String: ConfigValue] = [
             "auto.textMode": .init(.string("staging"), isSecret: false),
             "auto.optionalTextMode": .init(.string("production"), isSecret: false),
-            "auto.textModes": .init(.stringArray(["development", "production"]), isSecret: false),
-            "auto.optionalTextModes": .init(.stringArray(["staging"]), isSecret: false),
-        ]
-
-        #expect(await Self.first(AutomaticFamilyKeys.textMode, in: values).isEmitting(.staging))
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalTextMode, in: values).isEmitting(.production)
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.textModes, in: values)
-                .isEmitting([TestStringEnum.development, TestStringEnum.production])
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalTextModes, in: values).isEmitting([.staging])
-        )
-    }
-
-    // MARK: RawRepresentable<Int>
-
-    @Test("RawRepresentable<Int> reads all four shapes")
-    func rawIntFamilies() async {
-        let values: [String: ConfigValue] = [
             "auto.integerMode": .init(.int(3), isSecret: false),
             "auto.optionalIntegerMode": .init(.int(1), isSecret: false),
-            "auto.integerModes": .init(.intArray([1, 2, 3]), isSecret: false),
-            "auto.optionalIntegerModes": .init(.intArray([3, 1]), isSecret: false),
         ]
 
-        #expect(await Self.first(AutomaticFamilyKeys.integerMode, in: values).isEmitting(.high))
+        #expect(await ParseEmissions.first(AutomaticFamilyKeys.textMode, in: values).isSuccess(.staging))
         #expect(
-            await Self.first(AutomaticFamilyKeys.optionalIntegerMode, in: values).isEmitting(.low)
+            await ParseEmissions.first(AutomaticFamilyKeys.optionalTextMode, in: values)
+                .isSuccess(.production)
         )
+        #expect(await ParseEmissions.first(AutomaticFamilyKeys.integerMode, in: values).isSuccess(.high))
         #expect(
-            await Self.first(AutomaticFamilyKeys.integerModes, in: values)
-                .isEmitting([TestIntEnum.low, TestIntEnum.medium, TestIntEnum.high])
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalIntegerModes, in: values)
-                .isEmitting([TestIntEnum.high, TestIntEnum.low])
+            await ParseEmissions.first(AutomaticFamilyKeys.optionalIntegerMode, in: values)
+                .isSuccess(.low)
         )
     }
 
-    // MARK: Canonical optional absence
-
-    @Test("Canonical optional families report absence as nil on every shape")
-    func canonicalOptionalAbsence() async {
-        // A reader with no values at all: absence, not a wrong-type read, is what these assert.
+    @Test("A missing key emits the declared default, or nil for an optional key")
+    func absence() async {
         let empty: [String: ConfigValue] = [:]
 
-        #expect(await Self.first(AutomaticFamilyKeys.optionalTextValue, in: empty).isEmitting(nil))
-        #expect(await Self.first(AutomaticFamilyKeys.optionalIntegerValue, in: empty).isEmitting(nil))
-        #expect(await Self.first(AutomaticFamilyKeys.optionalTextMode, in: empty).isEmitting(nil))
-        #expect(await Self.first(AutomaticFamilyKeys.optionalIntegerMode, in: empty).isEmitting(nil))
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalTextValues, in: empty).isEmitting(nil)
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalIntegerValues, in: empty).isEmitting(nil)
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalTextModes, in: empty).isEmitting(nil)
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalIntegerModes, in: empty).isEmitting(nil)
-        )
+        #expect(await ParseEmissions.first(AutomaticFamilyKeys.textMode, in: empty).isSuccess(.development))
+        #expect(await ParseEmissions.first(AutomaticFamilyKeys.integerMode, in: empty).isSuccess(.low))
+        #expect(await ParseEmissions.first(AutomaticFamilyKeys.optionalTextValue, in: empty).isSuccess(nil))
+        #expect(await ParseEmissions.first(AutomaticFamilyKeys.optionalIntegerValue, in: empty).isSuccess(nil))
+        #expect(await ParseEmissions.first(AutomaticFamilyKeys.optionalTextMode, in: empty).isSuccess(nil))
+        #expect(await ParseEmissions.first(AutomaticFamilyKeys.optionalIntegerMode, in: empty).isSuccess(nil))
     }
 
-    @Test("Canonical optional families report an empty array as an empty array")
-    func canonicalOptionalEmptyArray() async {
-        // A present-but-empty array is a real value and must not collapse into nil.
-        let values: [String: ConfigValue] = [
-            "auto.optionalTextValues": .init(.stringArray([]), isSecret: false),
-            "auto.optionalIntegerValues": .init(.intArray([]), isSecret: false),
-            "auto.optionalTextModes": .init(.stringArray([]), isSecret: false),
-            "auto.optionalIntegerModes": .init(.intArray([]), isSecret: false),
-        ]
-
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalTextValues, in: values)
-                .isEmitting([TestExpressibleString]())
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalIntegerValues, in: values)
-                .isEmitting([TestExpressibleInt]())
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalTextModes, in: values)
-                .isEmitting([TestStringEnum]())
-        )
-        #expect(
-            await Self.first(AutomaticFamilyKeys.optionalIntegerModes, in: values)
-                .isEmitting([TestIntEnum]())
-        )
-    }
-
-    @Test("Canonical optional families declare nil as their default value")
-    func canonicalOptionalDefaults() {
-        // Absence is nil from the descriptor's own contract, not only after a watch runs.
+    @Test("Optional keys declare nil as their default value")
+    func optionalDefaults() {
         #expect(AutomaticFamilyKeys.optionalTextValue.defaultValue == nil)
         #expect(AutomaticFamilyKeys.optionalIntegerValue.defaultValue == nil)
         #expect(AutomaticFamilyKeys.optionalTextMode.defaultValue == nil)
         #expect(AutomaticFamilyKeys.optionalIntegerMode.defaultValue == nil)
-        #expect(AutomaticFamilyKeys.optionalTextValues.defaultValue == nil)
-        #expect(AutomaticFamilyKeys.optionalIntegerValues.defaultValue == nil)
-        #expect(AutomaticFamilyKeys.optionalTextModes.defaultValue == nil)
-        #expect(AutomaticFamilyKeys.optionalIntegerModes.defaultValue == nil)
     }
 
-    private static func first<Value: Sendable & Equatable>(
-        _ descriptor: ConfigurationKey<Value>,
-        in values: [String: ConfigValue]
-    ) async -> FirstEmission<Value> {
-        await ConfigurationDescriptorTests.firstEmission(descriptor, in: values)
+    @Test("An unknown raw value is a conversion failure that names the value")
+    func unknownRawValueFails() async throws {
+        let values: [String: ConfigValue] = [
+            "auto.textMode": .init(.string("qa"), isSecret: false),
+            "auto.optionalIntegerMode": .init(.int(7), isSecret: false),
+        ]
+
+        let text = try #require(await ParseEmissions.first(AutomaticFamilyKeys.textMode, in: values).failure)
+        #expect(text is ConfigurationConversionError)
+        #expect(String(describing: text).contains("\"qa\""))
+
+        let integer = try #require(
+            await ParseEmissions.first(AutomaticFamilyKeys.optionalIntegerMode, in: values).failure
+        )
+        #expect(String(describing: integer).contains("\"7\""))
+    }
+
+    @Test("A secret key's conversion failure does not reveal the raw value")
+    func secretConversionFailureIsMasked() async throws {
+        let values: [String: ConfigValue] = [
+            "auto.secretMode": .init(.string("hunter2"), isSecret: true)
+        ]
+
+        let error = try #require(await ParseEmissions.first(AutomaticFamilyKeys.secretMode, in: values).failure)
+        #expect(error is SecretParseError)
+        #expect(!String(describing: error).contains("hunter2"))
+        #expect(!String(reflecting: error).contains("hunter2"))
+        #expect(!error.localizedDescription.contains("hunter2"))
     }
 }

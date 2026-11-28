@@ -63,7 +63,7 @@ struct MountedStrategyReaderGenerationTests {
         await host.pumpLayout()
         #expect(await counter.waitForStarts(1))
         #expect(await log.waitForLatest { $0.milliseconds == 111 })
-        let first = try #require(log.latest)
+        _ = try #require(log.latest)
         let firstToken = try #require(await counter.tokens.first)
 
         // Generation 2: reader B.

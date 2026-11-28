@@ -33,8 +33,7 @@ extension ConfigurationValues {
     @ConfigurationEntry
     var availabilityGatedEntry: ConfigurationKey<AvailableConfigurationDefault> = .init(
         "fixture.availabilityGated",
-        default: AvailableConfigurationDefault(),
-        binding: .string(rawRepresentable: AvailableConfigurationDefault.self)
+        default: AvailableConfigurationDefault()
     )
 
     @MainActor

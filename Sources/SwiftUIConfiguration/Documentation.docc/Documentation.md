@@ -21,7 +21,7 @@ extension ConfigurationValues {
     @ConfigurationEntry
     public var apiEndpoint: ConfigurationKey<URL> = .init(
         "api.endpoint",
-        default: URL(string: "https://api.example.com")!,
+        default: URL(string: "https://api.example.com")!
     )
 }
 ```
@@ -71,69 +71,54 @@ struct ContentView: View {
 }
 ```
 
-## Parsing Strategies
+## Converting Values
 
-Standard types already convert themselves. `String`, `Int`, `Double`, `Bool`, their arrays, and
-every type conforming to `ExpressibleByConfigString`, `ExpressibleByConfigInt`, or
-`RawRepresentable` whose `RawValue` is `String` or `Int` — including `URL`, `UUID`, `Date`,
-`Duration` and `FilePath` — need no extra declaration. A strategy is for the rest: when the raw
-value needs something a standard converter will not do.
+Built-in types (`String`, `Int`, `Double`, `Bool`, their arrays and optionals, and byte arrays)
+need no extra declaration. Neither do raw-value enums with a `String` or `Int` raw value, nor types
+that conform to `ExpressibleByConfigString` or `ExpressibleByConfigInt`, such as `URL`, `UUID`,
+`Date` and `Duration`.
+
+For anything else, pass a `parse:` closure. Its parameter type chooses the raw value it reads,
+`String` or `Int`:
 
 ```swift
-struct MillisecondsAsDuration: ConfigurationParseStrategy {
-    func parse(_ input: Int) throws -> Duration {
-        guard 1...60_000 ~= input else { throw DelayError.outOfRange(input) }
-        return .milliseconds(input)
-    }
-}
-
-enum DelayError: Error {
-    case outOfRange(Int)
-}
-
 extension ConfigurationValues {
     @ConfigurationEntry
     var retryDelay: ConfigurationKey<Duration> = .init(
-        "api.retryDelay",
+        "api.retryDelayMilliseconds",
         default: .seconds(2),
-        strategy: MillisecondsAsDuration()
+        parse: { (milliseconds: Int) in .milliseconds(milliseconds) }
     )
-}
-```
 
-A Foundation `ParseStrategy` goes straight in, with no wrapper type of yours:
-
-```swift
-extension ConfigurationValues {
     @ConfigurationEntry
     var launchDate: ConfigurationKey<Date> = .init(
         "app.launchDate",
-        default: Date(timeIntervalSince1970: 0),
-        parseStrategy: Date.ISO8601FormatStyle.iso8601
+        default: .distantPast,
+        parse: Date.ISO8601FormatStyle.iso8601.parse
     )
 }
 ```
 
-`Output` need only be `Sendable`. It is not required to be `Equatable` or `Codable`, so a
-strategy can produce a value richer than the library could otherwise compare.
+A Foundation parse strategy is passed as its `parse` method. The value only needs to be
+`Sendable`; it does not have to be `Equatable` or `Codable`.
 
 ### Runtime behavior
 
-- An ordinary parse error belongs to one emission: the projection keeps its last good value and
-  its `lastUpdate`, moves `phase` to `.failed`, and the same subscription keeps reading. A later
-  valid value recovers without any re-subscription.
-- A `CancellationError` from the parser ends the watch quietly, releasing the subscription with
-  no failure published.
-- `parse(_:)` is synchronous and bounded. Do not perform I/O or block inside it.
-- For `isSecret: true` keys, a parser's own error is replaced with an opaque one that retains no
-  input, default, key or underlying error, because such an error may carry the raw value in its
-  text. Reader, provider and reporter failures are upstream's and are not sanitized here.
+- A missing key emits the declared default (`nil` for an optional key) as a normal live value.
+- A value that cannot be converted (a parser throws, or a raw value has no matching case) moves
+  `phase` to `.failed`. The projection keeps its last good value and `lastUpdate`, and the
+  subscription keeps reading, so a later valid value recovers.
+- A parser that throws `CancellationError` ends the watch quietly, with no failure published.
+- `parse` runs synchronously for every emission. Keep it fast and free of I/O.
+- For `isSecret: true` keys, conversion errors are replaced with an opaque error that carries no
+  raw value. Reader and provider failures come from upstream and are reported as they are.
 
 ## Topics
 
 ### Essentials
 - <doc:Getting-Started>
 - <doc:Defining-Configuration-Keys>
+- <doc:Testing-Configuration-Providers>
 
 ### Declaration and Values
 - ``ConfigurationValues``
@@ -143,18 +128,8 @@ strategy can produce a value richer than the library could otherwise compare.
 - ``Configuration``
 - ``ConfigurationProjection``
 - ``ConfigurationPhase``
-- ``ConfigurationAvailabilityError``
 
-### Parsing Strategies
-- ``ConfigurationParseStrategy``
-- ``ConfigurationKey``
-
-### Quick Start
-- <doc:Getting-Started>
-- <doc:Defining-Configuration-Keys>
-- <doc:Testing-Configuration-Providers>
-
-### Descriptors and Bindings
+### Descriptors
 - ``ConfigurationKey``
 - ``ConfigurationValueBinding``
 - ``ConfigurationYield``
@@ -162,6 +137,3 @@ strategy can produce a value richer than the library could otherwise compare.
 ### Environment Integration
 - ``ConfigurationReaderReference``
 - ``ConfigurationContext``
-
-### Testing and Validation
-- <doc:Testing-Configuration-Providers>

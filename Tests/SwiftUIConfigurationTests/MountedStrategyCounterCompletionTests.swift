@@ -23,26 +23,20 @@ import Testing
 @Suite("Mounted Strategy Counter Completion Tests", .serialized)
 struct MountedStrategyCounterCompletionTests {
     /// A strategy whose parser stops the watch with a sentinel, the String source path.
-    private struct StringStopStrategy: ConfigurationParseStrategy {
-        typealias Input = String
-        typealias Output = String
-
+    private enum StringStopStrategy {
         static let stopToken = "stop"
 
-        func parse(_ input: String) throws -> String {
+        static func parse(_ input: String) throws -> String {
             guard input != Self.stopToken else { throw CancellationError() }
             return input
         }
     }
 
     /// The Int source path's equivalent.
-    private struct IntStopStrategy: ConfigurationParseStrategy {
-        typealias Input = Int
-        typealias Output = Int
-
+    private enum IntStopStrategy {
         static let stopCode = -1
 
-        func parse(_ input: Int) throws -> Int {
+        static func parse(_ input: Int) throws -> Int {
             guard input != Self.stopCode else { throw CancellationError() }
             return input
         }
@@ -75,7 +69,7 @@ struct MountedStrategyCounterCompletionTests {
         let declared = ConfigurationKey<String>(
             ConfigKey("counter.stop.string"),
             default: "declared",
-            strategy: StringStopStrategy()
+            parse: StringStopStrategy.parse
         )
         let descriptor = await counter.makeDescriptor(
             key: "counter.stop.string",
@@ -127,7 +121,7 @@ struct MountedStrategyCounterCompletionTests {
         let declared = ConfigurationKey<Int>(
             ConfigKey("counter.stop.int"),
             default: 0,
-            strategy: IntStopStrategy()
+            parse: IntStopStrategy.parse
         )
         let descriptor = await counter.makeDescriptor(
             key: "counter.stop.int",

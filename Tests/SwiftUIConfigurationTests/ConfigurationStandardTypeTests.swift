@@ -87,29 +87,4 @@ struct ConfigurationStandardTypeTests {
             ).isEmitting(nil)
         )
     }
-
-    @Test("A URL array converts elementwise and accepts an empty array")
-    func urlArray() async {
-        #expect(
-            await ConfigurationDescriptorTests.firstEmission(
-                StandardTypeKeys.endpointMirrors,
-                in: [
-                    "standard.endpointMirrors": .init(
-                        .stringArray(["https://a.example.com", "https://b.example.com"]),
-                        isSecret: false
-                    )
-                ]
-            ).isEmitting([
-                URL(string: "https://a.example.com")!,
-                URL(string: "https://b.example.com")!,
-            ])
-        )
-
-        #expect(
-            await ConfigurationDescriptorTests.firstEmission(
-                StandardTypeKeys.endpointMirrors,
-                in: ["standard.endpointMirrors": .init(.stringArray([]), isSecret: false)]
-            ).isEmitting([URL]())
-        )
-    }
 }

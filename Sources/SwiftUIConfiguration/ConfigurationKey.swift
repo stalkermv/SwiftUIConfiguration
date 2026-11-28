@@ -7,17 +7,11 @@ import Foundation
 
 /// A typed, immutable descriptor for one configuration value.
 ///
-/// The descriptor is the entire subscription contract: the upstream key, the declared default,
-/// the secret flag, and the binding that knows how to watch it. Reconciliation compares
-/// descriptors by object identity, so a descriptor must have one stable owner for the life of
-/// its subscriptions — a macro declaration's private static peer, or a `static let` a consumer
-/// declares. Building a descriptor inline for every read constructs a new contract each time and
-/// restarts the subscription on every render.
-///
-/// - Note: This is a `final class` rather than a `struct` so that identity has one unambiguous
-///   owner: reconciliation compares `ObjectIdentifier(descriptor)`, which is only meaningful for
-///   a reference. The class is immutable — every stored property is a `let` — so it satisfies
-///   checked `Sendable` without an unchecked escape hatch.
+/// The descriptor holds the upstream key, the declared default, the secret flag and the binding
+/// that watches the value. Subscriptions are matched by the descriptor's object identity, so each
+/// descriptor needs one stable owner: declare it with `@ConfigurationEntry` on
+/// ``ConfigurationValues`` (or as a `static let`). A descriptor created on every view update
+/// restarts its subscription every time.
 public final class ConfigurationKey<Value: Sendable>: Sendable {
     /// The hierarchical upstream configuration key.
     public let key: ConfigKey
@@ -28,7 +22,11 @@ public final class ConfigurationKey<Value: Sendable>: Sendable {
     /// The typed watch capability for this value.
     public let binding: ConfigurationValueBinding<Value>
 
-    /// Creates a typed configuration key descriptor.
+    /// Creates a descriptor with a custom binding.
+    ///
+    /// Prefer the typed convenience initializers (built-in types, raw-value enums,
+    /// `ExpressibleByConfigString`/`ExpressibleByConfigInt` types, or `parse:`). Use this one
+    /// only for a watch they cannot express; see ``ConfigurationValueBinding/init(watch:)``.
     public init(
         _ key: ConfigKey,
         default defaultValue: Value,
