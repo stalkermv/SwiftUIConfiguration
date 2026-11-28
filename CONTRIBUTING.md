@@ -41,12 +41,18 @@ Just try to match the existing code style:
 
 If something's unclear, just ask in the PR!
 
-## Running Tests
+## Running Builds and Tests
+
+SwiftUIConfiguration requires Swift 6.2+ and enforces strict concurrency checking across all modules:
 
 ```bash
-swift build  # Make sure it compiles
-swift test   # Run the 40 tests
+# Resolve dependencies, build, and run the suite with strict concurrency checking.
+xcrun swift package resolve
+xcrun swift build -Xswiftc -strict-concurrency=complete
+xcrun swift test -Xswiftc -strict-concurrency=complete --parallel
 ```
+
+Ensure all tests pass and compile cleanly without concurrency warnings before opening a pull request.
 
 ## Questions?
 
@@ -61,4 +67,3 @@ By contributing, you agree your code will be under the MIT license (same as the 
 ---
 
 That's it! Keep it simple. Looking forward to your contributions! 🎉
-

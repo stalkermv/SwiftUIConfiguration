@@ -1,33 +1,28 @@
 # Changelog
 
-All notable changes to SwiftUIConfiguration will be documented here.
+All notable changes to this project are documented in this file.
 
-## [0.1.0] - 2025-10-02
+## Unreleased
 
-### Initial Release 🎉
+First tagged release, planned as 0.1.0. It replaces the untagged prototype previously on `main`.
 
-First public release of SwiftUIConfiguration!
+### Added
 
-#### Added
-- `@Configuration` property wrapper for SwiftUI
-- `ConfigurationKey` protocol for type-safe keys
-- Support for String, Int, Double, Bool types
-- Support for Optional types (String?, Int?, etc.)
-- Support for Array types ([String], [Int], etc.)
-- Projected value with error, loading state, and last update
-- `.configurationReader(_:)` view modifier
-- Environment integration
-- Secret handling with `isSecret` flag
-- 40 comprehensive tests
-- Complete documentation (DocC + README)
-- GitHub Actions CI/CD
+- `@ConfigurationEntry` macro for declaring typed entries on `ConfigurationValues`. The property's type and initializer carry the key, the default and the secret flag.
+- `@Configuration(\.entry)` property wrapper. It shows the declared default immediately, follows live updates and exposes `phase`, `error` and `lastUpdate` through its projected value.
+- `ConfigurationValue`, implemented by `String`, `Int`, `Double`, `Bool`, arrays of them, `[UInt8]`, `[[UInt8]]`, `URL`, `UUID`, `Date` and `Duration`. Raw-value enums and `ExpressibleByConfigString` / `ExpressibleByConfigInt` types conform with one line. Every key can also be optional.
+- `parse:` initializers for any other value, reading any `ConfigurationValue` as input. Foundation parse strategies can be passed as their `parse` method.
+- `ConfigurationReaderReference`, `View.configurationReader(_:)` and `View.configurationContext(_:)`.
+- `SwiftUIConfigurationTesting` product with `ConfigurationTestFixture` and `ProviderCompatibilityTest`.
 
-#### Notes
-- Built on Apple's [swift-configuration](https://github.com/apple/swift-configuration)
-- Requires Swift 6.0+ and latest OS versions
-- MIT Licensed
+### Behavior
 
----
+- A missing key reports the declared default (`nil` for an optional entry) as a live value.
+- A value that cannot be converted reports `.failed` and keeps the last good value; a later valid value recovers. Errors for secret entries never contain the raw value.
+- Without a reader in the environment an entry reports `.missingReader` and starts no watch.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+### Changed since the prototype
 
+- `ConfigurationKey` is a final class; subscriptions are matched by descriptor identity, so each descriptor needs one stable owner.
+- `@ConfigurationEntry` takes no arguments, and `@Configuration` is created from a key path only.
+- Requires Swift 6.2 and swift-configuration 1.2.1 or newer.
