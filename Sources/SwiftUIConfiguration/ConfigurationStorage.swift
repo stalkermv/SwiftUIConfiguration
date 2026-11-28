@@ -2,41 +2,30 @@
 //  ConfigurationStorage.swift
 //  SwiftUIConfiguration
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import Configuration
 import Foundation
 import Observation
 
-/// The observed storage that owns one mounted configuration subscription.
-///
-/// The snapshot is stored once. Value, phase, and receipt timestamp cannot drift apart
-/// because they are a single ``ConfigurationProjection`` value.
-///
-/// Lifecycle bookkeeping — the active subscription, its task, and the next generation —
-/// is `@ObservationIgnored`. Those change as a normal consequence of reconciliation and must
-/// not invalidate a body that only reads the projection.
+/// The observed state of one `@Configuration` property: its projection and its subscription.
 @MainActor
 @Observable
 final class ConfigurationStorage<Value: Sendable> {
-    /// The current snapshot. Reading this property establishes observation.
+    /// The current snapshot.
     private(set) var projection: ConfigurationProjection<Value>
 
-    /// The subscription currently in force, retained for as long as it is cached.
     @ObservationIgnored private var subscription: ConfigurationSubscription<Value>?
 
-    /// The owned task bridging the synchronous wrapper lifecycle to the asynchronous watch.
     @ObservationIgnored private var watchTask: Task<Void, Never>?
 
-    /// The generation handed to the next subscription started here.
     @ObservationIgnored private var nextGeneration: UInt64 = 0
 
-    /// The descriptor this storage exposed while no reader was available.
-    ///
-    /// Retained rather than hashed: the absence path compares descriptors by object identity,
-    /// and holding the reference keeps that identity valid while it is being compared.
+    /// The descriptor shown while no reader was available.
     @ObservationIgnored private var absentDescriptor: ConfigurationKey<Value>?
 
-    /// Creates storage positioned at the descriptor's declared default.
+    /// Creates storage showing the declared default.
     init(defaultValue: Value) {
         self.projection = ConfigurationProjection(
             value: defaultValue,
@@ -46,21 +35,18 @@ final class ConfigurationStorage<Value: Sendable> {
     }
 
     deinit {
-        // Teardown must not leave a self-retaining task running.
         watchTask?.cancel()
     }
 
-    /// Reconciles the mounted subscription against the current descriptor and environment.
+    /// Starts, keeps or restarts the subscription for the current descriptor and environment.
     ///
-    /// Equal reconciliation is a no-op: it neither resets a live or failed value nor starts a
-    /// second watch.
+    /// The same descriptor, reader and effective context keep the running watch.
     func reconcile(key: ConfigurationKey<Value>, environment: ConfigurationEnvironment) {
         guard let reference = environment.reference else {
             exposeMissingReader(key: key)
             return
         }
 
-        // A reader is present again, so the absence contract no longer applies.
         absentDescriptor = nil
 
         let context = ConfigurationSubscription.effectiveContext(of: key, environment: environment)
@@ -68,9 +54,6 @@ final class ConfigurationStorage<Value: Sendable> {
         if let existing = subscription,
             existing.matches(key: key, reference: reference, context: context)
         {
-            // Same contract, same reference, same effective context: keep the live watch and
-            // the value it has already published. The stored subscription already retains the
-            // same descriptor instance, so there is nothing to refresh.
             return
         }
 
@@ -79,16 +62,9 @@ final class ConfigurationStorage<Value: Sendable> {
 
     /// Cancels any active subscription and exposes the declared default with no reader.
     private func exposeMissingReader(key: ConfigurationKey<Value>) {
-        // Remember which descriptor is exposed without a reader, so a different descriptor
-        // still shows its own default while repeated reconciliation of the same one is a no-op.
         if let absent = absentDescriptor {
-            if absent === key {
-                // Same descriptor, still absent: repeated reconciliation must not churn.
-                return
-            }
+            if absent === key { return }
         } else if projection.phase.isMissingReader {
-            // Already absent and already reporting that absence, with no descriptor to compare
-            // against: nothing to change.
             return
         }
 
@@ -107,8 +83,7 @@ final class ConfigurationStorage<Value: Sendable> {
         reference: ConfigurationReaderReference,
         context: ConfigurationContext
     ) {
-        // Invalidate first, then cancel, then reset. Invalidating before cancelling guarantees
-        // that a callback already in flight cannot publish into the new state.
+        // Invalidate before cancelling, so a callback already in flight cannot publish.
         invalidateAndCancel()
 
         nextGeneration += 1
@@ -121,7 +96,6 @@ final class ConfigurationStorage<Value: Sendable> {
         )
         self.subscription = subscription
 
-        // The declared default is exposed synchronously, before any async emission.
         projection = ConfigurationProjection(
             value: key.defaultValue,
             phase: .initial,
@@ -132,23 +106,19 @@ final class ConfigurationStorage<Value: Sendable> {
         let effectiveKey = subscription.effectiveKey
         let isSecret = key.isSecret
         let defaultValue = key.defaultValue
-        let binding = key.binding
+        let watch = key.watch
 
-        // The sink holds the storage weakly, so this storage can still deallocate and cancel the
-        // task in `deinit`. A strong binding would close the cycle — the task waits on the watch,
-        // the watch waits on the task — and teardown would never run.
+        // The sink holds the storage weakly, so the storage can deallocate and cancel the task.
         let sink = ConfigurationEmissionSink(storage: self, generation: generation)
 
         watchTask = Task {
             do {
-                try await binding.watch(reader, effectiveKey, isSecret, defaultValue) { result in
+                try await watch(reader, effectiveKey, isSecret, defaultValue) { result in
                     await sink.publish(result)
                 }
             } catch is CancellationError {
-                // Cancellation is a normal lifecycle transition, not a failure.
+                // A normal end of the watch, not a failure.
             } catch {
-                // No `await`: the task already runs on the main actor's executor here, and the
-                // compiler confirms the hop is unnecessary.
                 sink.publishOuterFailure(error)
             }
         }
@@ -161,10 +131,7 @@ final class ConfigurationStorage<Value: Sendable> {
         watchTask = nil
     }
 
-    /// Whether a generation token still identifies the active subscription.
-    ///
-    /// Both emission callbacks and outer errors pass through here, so a cancelled or replaced
-    /// subscription can publish neither, even when invoked later from an uncancelled task.
+    /// Whether `generation` is the active subscription's; results of older ones are dropped.
     func accepts(generation: UInt64) -> Bool {
         subscription?.generation == generation
     }
@@ -173,13 +140,10 @@ final class ConfigurationStorage<Value: Sendable> {
     func apply(_ result: Result<Value, any Error>) {
         switch result {
         case .success(let value):
-            // Every accepted emission is live and stamps its receipt time, including an equal
-            // value or nil. lastUpdate is when the emission arrived, not when the value changed.
             let receipt = Date()
             projection = ConfigurationProjection(value: value, phase: .live, lastUpdate: receipt)
         case .failure(let error):
             guard !(error is CancellationError) else { return }
-            // Failure retains the last successful value and its timestamp.
             projection = ConfigurationProjection(
                 value: projection.value,
                 phase: .failed(error),

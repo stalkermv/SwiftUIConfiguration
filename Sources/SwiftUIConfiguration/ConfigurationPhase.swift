@@ -2,6 +2,8 @@
 //  ConfigurationPhase.swift
 //  SwiftUIConfiguration
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import Foundation
 
@@ -13,9 +15,9 @@ import Foundation
 /// and the watch keeps running, so a later valid value recovers. A failing watch or setup also
 /// reports `.failed`.
 public enum ConfigurationPhase: Sendable {
-    /// The declared default is exposed before any asynchronous emission arrives.
+    /// The declared default is shown; no value has been read yet.
     case initial
-    /// A successful upstream emission has been accepted.
+    /// A value has been read.
     case live
     /// A conversion, watch or setup failure occurred. The last successful value is retained.
     case failed(any Error)
@@ -27,8 +29,6 @@ public enum ConfigurationPhase: Sendable {
 
 extension ConfigurationPhase {
     /// Whether this is the `.missingReader` phase.
-    ///
-    /// The phase is not `Equatable` (it carries an `any Error`), so this switches on the case.
     var isMissingReader: Bool {
         if case .missingReader = self { return true }
         return false

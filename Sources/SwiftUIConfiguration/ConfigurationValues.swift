@@ -2,6 +2,8 @@
 //  ConfigurationValues.swift
 //  SwiftUIConfiguration
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 /// A container for configuration key descriptors.
 ///

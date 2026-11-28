@@ -2,12 +2,14 @@
 //  Configuration.swift
 //  SwiftUIConfiguration
 //
+//  Created by Valeriy Malishevskyi on 02.10.2025.
+//
 
 import Configuration
 import Foundation
 import SwiftUI
 
-/// A property wrapper that reads configuration values from the environment and subscribes to live updates.
+/// A property wrapper that reads a configuration value and follows its live updates.
 ///
 /// Use `@Configuration` with a key path on `ConfigurationValues` to read a declared entry:
 /// ```swift
@@ -20,9 +22,7 @@ import SwiftUI
 /// }
 /// ```
 ///
-/// The value type is inferred from the key path, so it is declared once, on the key.
-///
-/// Access additional metadata such as lifecycle phase and errors using the projected value:
+/// The projected value exposes the phase, error and last update time:
 /// ```swift
 /// struct StatusView: View {
 ///     @Configuration(\.apiKey) var apiKey
@@ -41,19 +41,14 @@ public struct Configuration<Value: Sendable>: @preconcurrency DynamicProperty {
     @Environment(\.configurationEnvironment) private var environment
     @State private var storage: ConfigurationStorage<Value>
 
-    /// Creates a property wrapper bound to the configuration key descriptor located at the given key path.
-    ///
-    /// - Parameter keyPath: The key path to a `ConfigurationKey` descriptor on `ConfigurationValues`.
+    /// Creates a property wrapper for the entry at `keyPath` on ``ConfigurationValues``.
     public init(
         _ keyPath: KeyPath<ConfigurationValues, ConfigurationKey<Value>>
     ) {
         self.init(ConfigurationValues()[keyPath: keyPath])
     }
 
-    /// Creates a property wrapper bound to the given configuration key descriptor.
-    ///
-    /// Internal: a descriptor built inline in a view would restart its subscription on every
-    /// parent update, so the public API only accepts a key path to a declared entry.
+    /// Creates a property wrapper for `key`. Internal, so views always use a declared entry.
     init(_ key: ConfigurationKey<Value>) {
         self.key = key
         self._storage = State(initialValue: ConfigurationStorage(defaultValue: key.defaultValue))

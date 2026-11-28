@@ -2,44 +2,28 @@
 //  ConfigurationProjection.swift
 //  SwiftUIConfiguration
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import Foundation
 
-/// An immutable, coherent snapshot of an observed configuration value.
+/// The value of a `@Configuration` property together with its phase and update time.
 ///
-/// The value, phase, and receipt timestamp are stored exactly once so that
-/// `wrappedValue` and `projectedValue` can never disagree.
-///
-/// - Note: This type intentionally does not conform to `Equatable`. `Value` is only
-///   `Sendable`, and requiring `Equatable` would narrow the public API. Every accepted
-///   emission therefore notifies observation, including equal-value emissions, which is
-///   the documented behavior: `lastUpdate` is the receipt time of the last successful
-///   emission, not the time of the last distinct value change.
+/// Every received value, even an equal one, produces a new projection.
 public struct ConfigurationProjection<Value: Sendable>: Sendable {
     /// The current configuration value.
     public let value: Value
     /// The current lifecycle phase.
     public let phase: ConfigurationPhase
-    /// The receipt time of the last successful emission, or `nil` before the first one.
-    ///
-    /// Failure does not clear this: a failed watch retains the value and timestamp of
-    /// the last successful emission.
+    /// When the last value was received, or `nil` before the first one. A failure keeps it.
     public let lastUpdate: Date?
 
-    /// The error implied by the current phase, derived from the phase alone.
-    ///
-    /// `.failed` reports its error; every other phase reports `nil`. Check `phase` for
-    /// `.missingReader`.
+    /// The error of a `.failed` phase; `nil` for every other phase.
     public var error: (any Error)? {
         if case .failed(let error) = phase { return error }
         return nil
     }
 
-    /// Creates a projection.
-    ///
-    /// This initializer is internal on purpose: consumers cannot construct a snapshot
-    /// whose phase and value contradict each other. There is no separate error
-    /// parameter, because the error is computed from the phase.
     init(value: Value, phase: ConfigurationPhase, lastUpdate: Date?) {
         self.value = value
         self.phase = phase

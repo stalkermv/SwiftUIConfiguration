@@ -2,63 +2,43 @@
 //  ConfigurationSubscription.swift
 //  SwiftUIConfiguration
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import Configuration
 import Foundation
 
-/// The identity of one configuration subscription contract.
-///
-/// Every component is retained rather than reduced to a hash or a string, so reconciliation
-/// can compare `ObjectIdentifier` values while keeping the descriptor and reference alive.
-/// A subscription stays alive exactly as long as the storage that started it.
+/// What one running watch was started with.
 struct ConfigurationSubscription<Value: Sendable>: Sendable {
-    /// The descriptor whose contract defines this subscription.
     let key: ConfigurationKey<Value>
-    /// The reader reference supplying the upstream reader.
     let reference: ConfigurationReaderReference
-    /// The context actually used for lookup: environment context overriding descriptor context.
+    /// The descriptor's context merged with the environment's.
     let context: ConfigurationContext
-
-    /// A monotonic token that distinguishes this subscription from every other.
-    ///
-    /// Semantic identity alone is not sufficient: after A → B → A the contract is equal to
-    /// the original, yet any callback still in flight from the original subscription must be
-    /// rejected. Only a distinct token per started subscription does that.
+    /// Distinguishes this subscription from every other one, including an earlier one with
+    /// the same descriptor, reader and context.
     let generation: UInt64
 
-    /// The effective upstream key: the descriptor's key with the effective context applied.
+    /// The descriptor's key with the effective context.
     var effectiveKey: ConfigKey {
         ConfigKey(key.key.components, context: context)
     }
 
-    /// Whether this subscription matches a candidate contract, ignoring generation.
-    ///
-    /// Comparing this way keeps the descriptor and reference retained, so `ObjectIdentifier`
-    /// and reference identity stay valid for as long as the comparison result matters.
+    /// Whether the subscription was started with this descriptor, reader and context.
     func matches(
         key candidateKey: ConfigurationKey<Value>,
         reference candidateReference: ConfigurationReaderReference,
         context candidateContext: ConfigurationContext
     ) -> Bool {
-        ObjectIdentifier(key) == ObjectIdentifier(candidateKey)
-            && reference === candidateReference
-            && context == candidateContext
+        key === candidateKey && reference === candidateReference && context == candidateContext
     }
 }
 
 extension ConfigurationSubscription {
-    /// Combines a descriptor's own context with the environment context.
-    ///
-    /// The environment context wins, so an environment-level context overrides a context
-    /// baked into the descriptor's key.
+    /// The descriptor's context with the environment's context on top.
     static func effectiveContext(
         of key: ConfigurationKey<Value>,
         environment: ConfigurationEnvironment
     ) -> ConfigurationContext {
-        var context = key.key.context
-        for (name, value) in environment.context {
-            context[name] = value
-        }
-        return context
+        key.key.context.merging(environment.context) { _, environment in environment }
     }
 }

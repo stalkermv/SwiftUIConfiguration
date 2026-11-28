@@ -2,13 +2,11 @@
 //  Fixture.swift
 //  SwiftUIConfigurationMacroFixture
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import Foundation
 import SwiftUIConfiguration
-
-// A cross-module fixture for the public `@ConfigurationEntry` macro and the public
-// `@Configuration` wrapper. It exists to prove both compile and behave as declared from a
-// module that sees only the package's public API.
 
 extension ConfigurationValues {
     @ConfigurationEntry
@@ -51,9 +49,6 @@ extension ConfigurationValues {
 }
 
 /// A public alias for a descriptor value type, proving the macro does not inspect `Value`.
-///
-/// The entry declares `ConfigurationKey<EndpointAlias>`; the alias is opaque to the macro and
-/// resolves through Swift.
 public typealias FixtureEndpointAlias = URL
 
 extension ConfigurationValues {
@@ -66,7 +61,7 @@ extension ConfigurationValues {
 
 /// An enum default written as a leading-dot shorthand, which only type-checks because the
 /// property's declared type supplies the context.
-public enum FixtureDisplayMode: String, Sendable {
+public enum FixtureDisplayMode: String, ConfigurationValue {
     case compact
     case expanded
 }
@@ -80,9 +75,6 @@ extension ConfigurationValues {
 }
 
 /// A cross-module consumer that reads each declared entry through the public property wrapper.
-///
-/// No property here carries a type annotation: `ConfigurationKey<Value>` on the entry determines
-/// the consumer's type, so the type is written exactly once.
 @MainActor
 public struct FixtureConsumer {
     @Configuration(\.fixtureString) public var stringValue

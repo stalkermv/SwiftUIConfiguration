@@ -2,6 +2,8 @@
 //  FixtureTests.swift
 //  SwiftUIConfigurationMacroFixtureTests
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
 import Foundation
 import SwiftUIConfiguration
@@ -9,10 +11,6 @@ import SwiftUIConfigurationMacroFixture
 import Testing
 
 /// Tests for the cross-module public macro and wrapper fixture.
-///
-/// This fixture is the compile-time and runtime proof that a consumer outside the library module
-/// can declare entries with `@ConfigurationEntry` and read them with `@Configuration` without
-/// repeating a type annotation. Nothing here may inspect anything the public API does not expose.
 @Suite("SwiftUIConfiguration Macro Fixture Tests")
 struct FixtureTests {
     @Test("Macro-expanded entries produce descriptors with the declared key, default, and secret flag")
@@ -58,14 +56,11 @@ struct FixtureTests {
     func descriptorIdentityIsStable() {
         let values = ConfigurationValues()
 
-        // The descriptor peer is static, so repeated reads — including through a fresh
-        // container — return the same object. Subscription reconciliation depends on this.
         #expect(values.fixtureString === ConfigurationValues().fixtureString)
         #expect(values.fixtureInt === ConfigurationValues().fixtureInt)
         #expect(values.fixtureURL === ConfigurationValues().fixtureURL)
         #expect(values.fixtureTags === ConfigurationValues().fixtureTags)
 
-        // Distinct entries are distinct contracts.
         #expect(values.fixtureString !== values.fixtureInt)
     }
 
@@ -85,7 +80,6 @@ struct FixtureTests {
         #expect(consumer.aliasedURLValue == URL(string: "https://alias.example.com")!)
         #expect(consumer.modeValue == .compact)
 
-        // The projection reports the same snapshot the wrapped value reads.
         #expect(consumer.$stringValue.value == "hello")
         #expect(consumer.$optionalDoubleValue.value == nil)
         #expect(consumer.$optionalURLValue.value == nil)

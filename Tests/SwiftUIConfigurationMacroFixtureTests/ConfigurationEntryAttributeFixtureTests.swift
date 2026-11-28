@@ -2,12 +2,14 @@
 //  ConfigurationEntryAttributeFixtureTests.swift
 //  SwiftUIConfigurationMacroFixtureTests
 //
+//  Created by Valeriy Malishevskyi on 03.10.2026.
+//
 
-import SwiftUIConfiguration
+@testable import SwiftUIConfiguration
 import Testing
 
 @available(macOS 26, *)
-struct AvailableConfigurationDefault: RawRepresentable, Sendable, Equatable {
+struct AvailableConfigurationDefault: RawRepresentable, ConfigurationValue, Equatable {
     let rawValue: String
 
     init(rawValue: String) {
@@ -41,9 +43,9 @@ extension ConfigurationValues {
     var mainActorEntry: ConfigurationKey<MainActorConfigurationDefault> = .init(
         "fixture.mainActor",
         default: MainActorConfigurationDefault(),
-        binding: ConfigurationValueBinding<MainActorConfigurationDefault> {
+        watch: {
             _, _, _, defaultValue, yield in
-            await yield(.success(defaultValue))
+            try await yield(.success(defaultValue))
         }
     )
 }
