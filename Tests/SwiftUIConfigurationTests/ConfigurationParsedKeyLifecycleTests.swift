@@ -1,5 +1,5 @@
 //
-//  ConfigurationStrategyLifecycleTests.swift
+//  ConfigurationParsedKeyLifecycleTests.swift
 //  SwiftUIConfigurationTests
 //
 
@@ -10,9 +10,9 @@ import Testing
 
 @testable import SwiftUIConfiguration
 
-/// Mounted lifecycle proof for a strategy-built key.
+/// Mounted lifecycle proof for a parsed key.
 ///
-/// The binding-level tests elsewhere prove the emission rules; these prove that a strategy key
+/// The binding-level tests elsewhere prove the emission rules; these prove that a parsed key
 /// behaves like any other key once it is actually mounted: it renders its non-`Equatable` fields
 /// from a real reader, keeps its `State` across ordinary updates, survives a failure without losing
 /// its last good value, starts exactly one watch, rejects an obsolete generation's late callback,
@@ -20,22 +20,22 @@ import Testing
 ///
 /// Serialized because these tests mount real windows.
 @Suite(
-    "Configuration Strategy Lifecycle Tests",
+    "Configuration Parsed Key Lifecycle Tests",
     .serialized,
     .tags(.integration)
 )
 @MainActor
-struct ConfigurationStrategyLifecycleTests {
-    @Test("A mounted strategy key renders live fields, phase and timestamp from a real reader")
-    func mountedStrategyRendersLiveValue() async {
-        let log = MountedStrategyBodyLog()
+struct ConfigurationParsedKeyLifecycleTests {
+    @Test("A mounted parsed key renders live fields, phase and timestamp from a real reader")
+    func mountedParsedKeyRendersLiveValue() async {
+        let log = MountedParsedBodyLog()
         let provider = MutableInMemoryProvider(initialValues: [
             AbsoluteConfigKey(stringLiteral: "mounted.retryPolicy"): ConfigValue(.int(750), isSecret: false)
         ])
         let reference = ConfigurationReaderReference(ConfigReader(provider: provider))
 
         let host = MountedConfigurationHost(
-            rootView: MountedStrategyProbeView(log: log, generation: 0)
+            rootView: MountedParsedProbeView(log: log, generation: 0)
                 .configurationReader(reference)
         )
         defer { host.unmount() }
@@ -49,20 +49,20 @@ struct ConfigurationStrategyLifecycleTests {
         #expect(live?.lastUpdate != nil)
     }
 
-    @Test("A mounted strategy key keeps its State identity across ordinary updates")
-    func mountedStrategyKeepsStateIdentity() async {
-        let log = MountedStrategyBodyLog()
+    @Test("A mounted parsed key keeps its State identity across ordinary updates")
+    func mountedParsedKeyKeepsStateIdentity() async {
+        let log = MountedParsedBodyLog()
         let host = MountedConfigurationHost(
-            rootView: MountedStrategyProbeView(log: log, generation: 0)
+            rootView: MountedParsedProbeView(log: log, generation: 0)
         )
         defer { host.unmount() }
 
         await host.pumpLayout()
         #expect(log.entries.isEmpty == false)
 
-        host.setRootView(MountedStrategyProbeView(log: log, generation: 1))
+        host.setRootView(MountedParsedProbeView(log: log, generation: 1))
         await host.pumpLayout()
-        host.setRootView(MountedStrategyProbeView(log: log, generation: 2))
+        host.setRootView(MountedParsedProbeView(log: log, generation: 2))
         await host.pumpLayout()
 
         // The identifier lives in `@State`, so ordinary body re-evaluations must not replace it.
@@ -70,9 +70,9 @@ struct ConfigurationStrategyLifecycleTests {
         #expect(log.stateIdentifierIsStable)
     }
 
-    @Test("A mounted strategy key keeps its value on failure and recovers afterwards")
-    func mountedStrategyRecoversFromFailure() async throws {
-        let log = MountedStrategyBodyLog()
+    @Test("A mounted parsed key keeps its value on failure and recovers afterwards")
+    func mountedParsedKeyRecoversFromFailure() async throws {
+        let log = MountedParsedBodyLog()
         let key = AbsoluteConfigKey(stringLiteral: "mounted.retryPolicy")
         let provider = MutableInMemoryProvider(initialValues: [
             key: ConfigValue(.int(750), isSecret: false)
@@ -80,7 +80,7 @@ struct ConfigurationStrategyLifecycleTests {
         let reference = ConfigurationReaderReference(ConfigReader(provider: provider))
 
         let host = MountedConfigurationHost(
-            rootView: MountedStrategyProbeView(log: log, generation: 0)
+            rootView: MountedParsedProbeView(log: log, generation: 0)
                 .configurationReader(reference)
         )
         defer { host.unmount() }
@@ -117,25 +117,25 @@ struct ConfigurationStrategyLifecycleTests {
         #expect(log.stateIdentifierIsStable)
     }
 
-    @Test("A strategy binding starts exactly one watch and terminates it on teardown")
-    func strategyWatchStartsOnceAndTerminates() async throws {
+    @Test("A parse binding starts exactly one watch and terminates it on teardown")
+    func parsedKeyWatchStartsOnceAndTerminates() async throws {
         let declared: ConfigurationKey<MountedRetryPolicy> = ConfigurationValues().mountedRetryPolicy
-        let counter = MountedStrategyWatchCounter<MountedRetryPolicy>()
+        let counter = MountedParsedWatchCounter<MountedRetryPolicy>()
 
         // The mounted entry points at the counter's descriptor, so the view tree's subscription
-        // really runs the production strategy binding.
+        // really runs the production parse binding.
         let descriptor = await counter.makeDescriptor(
             key: "mounted.retryPolicy",
             defaultValue: declared.defaultValue,
-            strategy: declared
+            wrapping: declared
         )
         let reference = ConfigurationReaderReference(
             ConfigReader(provider: InMemoryProvider(values: [:]))
         )
 
         let host = MountedConfigurationHost(
-            rootView: MountedStrategyDescriptorProbe(
-                log: MountedStrategyBodyLog(),
+            rootView: MountedParsedDescriptorProbe(
+                log: MountedParsedBodyLog(),
                 descriptor: descriptor
             )
             .configurationReader(reference)
@@ -162,23 +162,23 @@ struct ConfigurationStrategyLifecycleTests {
     @Test("An obsolete generation's retained callback cannot overwrite the current one")
     func obsoleteGenerationIsRejected() async throws {
         let declared: ConfigurationKey<MountedRetryPolicy> = ConfigurationValues().mountedRetryPolicy
-        let counter = MountedStrategyWatchCounter<MountedRetryPolicy>()
+        let counter = MountedParsedWatchCounter<MountedRetryPolicy>()
         let reference = ConfigurationReaderReference(
             ConfigReader(provider: InMemoryProvider(values: [:]))
         )
 
         // One log for the whole A → B → A sequence, so the final rendered value is observable.
-        let log = MountedStrategyBodyLog()
+        let log = MountedParsedBodyLog()
 
         // Generation A.
         let firstA = await counter.makeDescriptor(
             key: "mounted.retryPolicy",
             defaultValue: declared.defaultValue,
-            strategy: declared
+            wrapping: declared
         )
         let host = MountedConfigurationHost(
-            rootView: MountedStrategyDescriptorProbe(
-                log: MountedStrategyBodyLog(),
+            rootView: MountedParsedDescriptorProbe(
+                log: MountedParsedBodyLog(),
                 descriptor: firstA
             )
             .configurationReader(reference)
@@ -191,10 +191,10 @@ struct ConfigurationStrategyLifecycleTests {
         let generationB = await counter.makeDescriptor(
             key: "mounted.retryPolicy",
             defaultValue: declared.defaultValue,
-            strategy: declared
+            wrapping: declared
         )
         host.setRootView(
-            MountedStrategyDescriptorProbe(
+            MountedParsedDescriptorProbe(
                 log: log,
                 descriptor: generationB
             )
@@ -206,10 +206,10 @@ struct ConfigurationStrategyLifecycleTests {
         let finalA = await counter.makeDescriptor(
             key: "mounted.retryPolicy",
             defaultValue: declared.defaultValue,
-            strategy: declared
+            wrapping: declared
         )
         host.setRootView(
-            MountedStrategyDescriptorProbe(
+            MountedParsedDescriptorProbe(
                 log: log,
                 descriptor: finalA
             )
@@ -250,14 +250,14 @@ struct ConfigurationStrategyLifecycleTests {
 ///
 /// The wrapper accepts a descriptor directly, so no environment override is needed to point a view
 /// at a descriptor other than the macro's static peer.
-struct MountedStrategyDescriptorProbe: View {
+struct MountedParsedDescriptorProbe: View {
     @Configuration var retryPolicy: MountedRetryPolicy
     @State private var stateIdentifier = UUID()
 
-    let log: MountedStrategyBodyLog
+    let log: MountedParsedBodyLog
     let descriptor: ConfigurationKey<MountedRetryPolicy>
 
-    init(log: MountedStrategyBodyLog, descriptor: ConfigurationKey<MountedRetryPolicy>) {
+    init(log: MountedParsedBodyLog, descriptor: ConfigurationKey<MountedRetryPolicy>) {
         self.log = log
         self.descriptor = descriptor
         _retryPolicy = Configuration(descriptor)

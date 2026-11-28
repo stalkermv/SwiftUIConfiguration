@@ -12,7 +12,7 @@ Add SwiftUIConfiguration to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(path: "../SwiftUIConfiguration")
+    .package(url: "https://github.com/stalkermv/SwiftUIConfiguration.git", from: "0.1.0")
 ],
 targets: [
     .target(
@@ -24,7 +24,7 @@ targets: [
 ]
 ```
 
-> Note: `SwiftUIConfiguration` re-exports Apple's upstream `Configuration` module, providing both SwiftUI and core configuration APIs through a single product dependency. (Future public package release via Git URL is pending initial publication.)
+> Note: `SwiftUIConfiguration` re-exports Apple's upstream `Configuration` module, so one product gives you both the SwiftUI and the core configuration APIs.
 
 ### Setting Up Configuration in Your App
 

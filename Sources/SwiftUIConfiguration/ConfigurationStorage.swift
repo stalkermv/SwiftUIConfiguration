@@ -79,13 +79,8 @@ final class ConfigurationStorage<Value: Sendable> {
 
     /// Cancels any active subscription and exposes the declared default with no reader.
     private func exposeMissingReader(key: ConfigurationKey<Value>) {
-        // The contract in force while there is no reader still has to be compared. A storage
-        // with no subscription has nothing else recording which descriptor it last exposed, so
-        // without this the absence path cannot tell "same descriptor again" from "a different
-        // descriptor arrived" — and a new declaration's default would silently never appear.
-        //
-        // Identity is the only comparison: the cached descriptor is retained, so its
-        // `ObjectIdentifier` stays valid for exactly as long as this comparison matters.
+        // Remember which descriptor is exposed without a reader, so a different descriptor
+        // still shows its own default while repeated reconciliation of the same one is a no-op.
         if let absent = absentDescriptor {
             if absent === key {
                 // Same descriptor, still absent: repeated reconciliation must not churn.

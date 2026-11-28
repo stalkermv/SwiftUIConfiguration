@@ -1,5 +1,5 @@
 //
-//  MountedStrategyProbeView.swift
+//  MountedParsedProbeView.swift
 //  SwiftUIConfigurationTests
 //
 
@@ -24,8 +24,7 @@ extension ConfigurationValues {
     )
 }
 
-/// A retry policy declared in the test target, so the mounted probe does not depend on the
-/// private consumer package.
+/// A retry policy whose value is not `Equatable`.
 struct MountedRetryPolicy: Sendable {
     let milliseconds: Int
     let attempts: Int
@@ -59,7 +58,7 @@ struct MountedRetryPolicyError: Error {
 /// `body`, and an observable write from inside a body would invalidate whatever was being
 /// rendered, spinning the view. Nothing here participates in observation.
 @MainActor
-final class MountedStrategyBodyLog {
+final class MountedParsedBodyLog {
     /// One entry per body evaluation.
     struct Entry {
         let milliseconds: Int
@@ -111,13 +110,13 @@ final class MountedStrategyBodyLog {
     }
 }
 
-/// A probe that reads a strategy key through the public wrapper and reports its own body state.
-struct MountedStrategyProbeView: View {
+/// A probe that reads a parsed key through the public wrapper and reports its own body state.
+struct MountedParsedProbeView: View {
     @Configuration(\.mountedRetryPolicy) private var retryPolicy
     @Configuration(\.mountedRetryPolicy) private var projectedRetryPolicy
     @State private var stateIdentifier = UUID()
 
-    let log: MountedStrategyBodyLog
+    let log: MountedParsedBodyLog
     let generation: Int
 
     var body: some View {

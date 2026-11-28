@@ -1,5 +1,5 @@
 //
-//  MountedStrategyReaderGenerationTests.swift
+//  MountedParsedReaderGenerationTests.swift
 //  SwiftUIConfigurationTests
 //
 
@@ -24,16 +24,16 @@ import Testing
 ///
 /// Serialized because these mount real windows.
 @Suite(
-    "Mounted Strategy Reader Generation Tests",
+    "Mounted Parsed Key Reader Generation Tests",
     .serialized,
     .tags(.integration)
 )
 @MainActor
-struct MountedStrategyReaderGenerationTests {
+struct MountedParsedReaderGenerationTests {
     @Test("A → B → A: the final A is live, and the first A's late callback changes nothing")
     func readerRoundTrip() async throws {
-        let log = MountedStrategyBodyLog()
-        let counter = MountedStrategyWatchCounter<MountedRetryPolicy>()
+        let log = MountedParsedBodyLog()
+        let counter = MountedParsedWatchCounter<MountedRetryPolicy>()
 
         // Two distinct providers, so A and B really are different sources.
         let key = AbsoluteConfigKey(stringLiteral: "mounted.retryPolicy")
@@ -51,11 +51,11 @@ struct MountedStrategyReaderGenerationTests {
         let descriptor = await counter.makeDescriptor(
             key: "mounted.retryPolicy",
             defaultValue: declared.defaultValue,
-            strategy: declared
+            wrapping: declared
         )
 
         let host = MountedConfigurationHost(
-            rootView: MountedStrategyDescriptorProbe(log: log, descriptor: descriptor)
+            rootView: MountedParsedDescriptorProbe(log: log, descriptor: descriptor)
                 .configurationReader(referenceA)
         )
 
@@ -68,7 +68,7 @@ struct MountedStrategyReaderGenerationTests {
 
         // Generation 2: reader B.
         host.setRootView(
-            MountedStrategyDescriptorProbe(log: log, descriptor: descriptor)
+            MountedParsedDescriptorProbe(log: log, descriptor: descriptor)
                 .configurationReader(referenceB)
         )
         await host.pumpLayout()
@@ -77,7 +77,7 @@ struct MountedStrategyReaderGenerationTests {
 
         // Generation 3: reader A again.
         host.setRootView(
-            MountedStrategyDescriptorProbe(log: log, descriptor: descriptor)
+            MountedParsedDescriptorProbe(log: log, descriptor: descriptor)
                 .configurationReader(referenceA)
         )
         await host.pumpLayout()

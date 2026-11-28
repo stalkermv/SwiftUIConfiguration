@@ -23,7 +23,7 @@ import SwiftSyntaxMacros
 /// inferred from the initializer's spelling: type aliases, qualified types, enum shorthands and
 /// empty collection literals are resolved by Swift, not by parsing the value.
 public struct ConfigurationEntryMacro: PeerMacro, AccessorMacro {
-    /// The name prefix S3 fixes for the generated descriptor peer.
+    /// The name prefix of the generated descriptor peer.
     static let peerPrefix = "__ConfigurationKey_"
 
     public static func expansion(

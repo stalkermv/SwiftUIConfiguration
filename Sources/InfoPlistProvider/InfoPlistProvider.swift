@@ -19,9 +19,8 @@ import PropertyListConfiguration
 /// `timeout` is read as `server.timeout`.
 ///
 /// - Important: Values are frozen when the provider is created. Mutating the source dictionary
-///   afterwards does not change what this provider returns. That is a deliberate correction: the
-///   previous behaviour let an existing snapshot observe a later mutation, so two reads of an
-///   unchanged key could disagree.
+///   afterwards does not change what this provider returns, so two reads of an unchanged key
+///   always agree.
 public struct InfoPlistProvider: ConfigProvider {
     /// Errors that can occur while reading Info.plist data.
     public enum Error: Swift.Error, Sendable {
@@ -147,8 +146,7 @@ public struct InfoPlistProvider: ConfigProvider {
     /// The provider's own error for a shared lookup failure.
     ///
     /// A cyclic or otherwise malformed graph and a wrong-typed value both surface as the
-    /// existing public ``Error/typeMismatch(key:expected:actual:)``; S3 already allows that case
-    /// for unusable input, and no new public case is warranted. The metatype is the real one the
+    /// public ``Error/typeMismatch(key:expected:actual:)``. The metatype is the real one the
     /// freeze recorded, so an arbitrary custom source type survives without its instance being
     /// retained — and because it is a metatype, no value reaches the message.
     static func publicError(

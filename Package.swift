@@ -9,13 +9,9 @@ let defaultTraits: Set<String> = [
     "JSON"
 ]
 
-// Six named traits mirror the upstream `Configuration` traits one-for-one, so a consumer can
-// turn an upstream feature on here without editing this manifest. Each one forwards
-// conditionally: nothing is requested unconditionally, so the core library keeps building with
-// every optional upstream feature switched off.
-//
-// `Reloading` enables `Logging` because upstream declares the same dependency, so the local
-// trait mirrors it rather than leaving a local trait whose upstream edge quietly does nothing.
+// Six traits mirror the upstream `Configuration` traits one-for-one and are forwarded
+// conditionally, so the core library builds with every optional upstream feature switched off.
+// `Reloading` enables `Logging`, as it does upstream.
 var traits: Set<Trait> = [
     .trait(
         name: "JSON",
@@ -44,12 +40,7 @@ var traits: Set<Trait> = [
     ),
 ]
 
-// JSON is the single local default, mirroring the common configuration-file case. It is
-// deliberately narrow: every other upstream feature stays opt-in, so a consumer who does not ask
-// for YAML, logging or reloading does not pay for compiling them.
-//
-// The default is a member of the trait set rather than a separate argument, which is how this
-// tools version expresses "these traits are on unless told otherwise".
+// Only JSON is on by default; every other upstream feature is opt-in.
 traits.insert(.default(enabledTraits: defaultTraits))
 
 let package = Package(
@@ -57,7 +48,6 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.iOS(.v18), .macOS(.v15), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
     products: [
-        // Products define the executables and libraries a package produces, making them visible to other packages.
         .library(
             name: "SwiftUIConfiguration",
             targets: ["SwiftUIConfiguration"]
@@ -77,9 +67,8 @@ let package = Package(
     ],
     traits: traits,
     dependencies: [
-        // Forwarded rather than requested unconditionally: an unconditional `.defaults` edge
-        // would enable upstream's optional features with no way for a consumer to turn them off.
-        // `JSON` is the only local default, mirroring the common configuration-file case.
+        // Each upstream trait is forwarded from the matching local trait, never enabled
+        // unconditionally.
         .package(
             url: "https://github.com/apple/swift-configuration.git",
             from: "1.2.1",
@@ -99,8 +88,6 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-docc-plugin", from: "1.0.0"),
     ],
     targets: [
-        // Targets are the basic building blocks of a package, defining a module or a test suite.
-        // Targets can depend on other targets in this package and products from dependencies.
         .macro(
             name: "SwiftUIConfigurationMacros",
             dependencies: [
@@ -116,10 +103,7 @@ let package = Package(
                 "SwiftUIConfigurationMacros",
             ]
         ),
-        // Package-only: the frozen plist tree and its decode/lookup path are shared by both
-        // public providers, but are not themselves a public product. Each provider keeps one
-        // unconditional `Configuration` edge, which is also what `PropertyListConfiguration`
-        // needs, so it is declared here and not repeated on the providers.
+        // Shared by both property-list providers; not a public product.
         .target(
             name: "PropertyListConfiguration",
             dependencies: [
@@ -185,8 +169,6 @@ let package = Package(
                 "XcodeConfigProvider",
                 "SwiftUIConfigurationTesting",
             ],
-            // The localized Bundle fixture ships as a resource: without it the raw-vs-localized
-            // contrast could not be proven at all.
             resources: [.copy("Fixtures/BundleFixture.bundle")]
         ),
         .testTarget(

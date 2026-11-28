@@ -1,5 +1,5 @@
 //
-//  MountedStrategyWatchCounter.swift
+//  MountedParsedWatchCounter.swift
 //  SwiftUIConfigurationTests
 //
 
@@ -8,9 +8,9 @@ import Foundation
 
 @testable import SwiftUIConfiguration
 
-/// A mounted-watch counter for a non-`Equatable` strategy value.
+/// A mounted-watch counter for a non-`Equatable` parsed value.
 ///
-/// The existing `MountedWatchCounter` is deliberately String-only, and the strategy surface is
+/// The existing `MountedWatchCounter` is deliberately String-only, and the parse: API is
 /// exactly the case that cannot be `String`: a `RetryPolicy` carries a `Duration` and an `Int` and
 /// offers no meaningful equality. This counter is generic over `Value: Sendable` instead of
 /// narrowing to `Equatable`, and it records what a mounted lifecycle test needs:
@@ -20,9 +20,9 @@ import Foundation
 ///     obsolete generation can be invoked deliberately and its rejection observed;
 ///   * the emissions each token produced, so a stale one is identifiable rather than guessed at.
 ///
-/// It wraps the strategy binding's own watch — not a stand-in — so a binding that terminates
+/// It wraps the parse binding's own watch — not a stand-in — so a binding that terminates
 /// quietly on cancellation is observed as a termination here.
-actor MountedStrategyWatchCounter<Value: Sendable> {
+actor MountedParsedWatchCounter<Value: Sendable> {
     /// One entry per started watch, registered before any suspension.
     private struct LiveWatch {
         var isFinished: Bool
@@ -54,14 +54,14 @@ actor MountedStrategyWatchCounter<Value: Sendable> {
 
     /// Builds a descriptor whose watch is driven by this counter.
     ///
-    /// The strategy binding is reused unchanged, so the counter observes the production path; it
+    /// The parse binding is reused unchanged, so the counter observes the production path; it
     /// only takes over when the watch ends and which callback it was handed.
     func makeDescriptor(
-        key: String = "mounted.strategy.key",
+        key: String = "mounted.parsed.key",
         defaultValue: Value,
-        strategy: ConfigurationKey<Value>
+        wrapping wrapped: ConfigurationKey<Value>
     ) -> ConfigurationKey<Value> {
-        let underlying = strategy.binding
+        let underlying = wrapped.binding
         return ConfigurationKey(
             ConfigKey(key),
             default: defaultValue,
@@ -78,7 +78,7 @@ actor MountedStrategyWatchCounter<Value: Sendable> {
         )
     }
 
-    /// Counts a watch, then awaits the underlying strategy binding until it ends.
+    /// Counts a watch, then awaits the underlying parse binding until it ends.
     ///
     /// The previous version spawned a child `Task` and parked on a continuation that only a
     /// cancellation could resume, which meant a watch that ended *by itself* — a parser stop

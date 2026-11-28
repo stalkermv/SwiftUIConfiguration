@@ -27,7 +27,7 @@ extension ConfigurationValues {
 ### Best Practices
 - Don't commit secrets to git
 - Use environment variables or secure stores for production
-- Mark sensitive config as `isSecret = true`
+- Mark sensitive config with `isSecret: true`
 
 ## Dependencies
 

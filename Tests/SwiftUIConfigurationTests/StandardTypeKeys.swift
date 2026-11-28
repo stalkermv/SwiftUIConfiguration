@@ -11,9 +11,8 @@ import Foundation
 // Descriptors for the standard types Apple's own conformances already cover, built through the
 // same automatic families with no per-type list anywhere in the library.
 //
-// `FilePath` is deliberately absent: `SystemPackage` is not a dependency of this package, and the
-// private consumer package exercises it by declaring that dependency itself. Requiring it here
-// would add a core dependency purely to spell one type name.
+// `FilePath` is absent: `SystemPackage` is not a dependency of this package, and adding it only
+// to name one type is not worth it.
 
 enum StandardTypeKeys {
     static let endpoint = ConfigurationKey(

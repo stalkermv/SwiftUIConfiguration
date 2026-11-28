@@ -147,9 +147,8 @@ public struct XcodeConfigProvider: ConfigProvider {
             return try lookup.value(forKey: key, type: type)
         } catch let failure as FrozenLookupError {
             // A cyclic or otherwise malformed graph and a wrong-typed value both surface as the
-            // existing public ``Error/typeMismatch(key:expected:actual:)``: S3 already allows
-            // that case for unusable input and no new public case is warranted. The metatype is
-            // the real one the freeze recorded, not a reconstructed name or `Any.self`.
+            // public ``Error/typeMismatch(key:expected:actual:)``. The metatype is the real one
+            // the freeze recorded, not a reconstructed name or `Any.self`.
             let sourceType: Any.Type
             switch failure {
             case .typeMismatch(let type): sourceType = type

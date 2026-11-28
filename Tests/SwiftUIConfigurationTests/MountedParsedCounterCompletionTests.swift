@@ -1,5 +1,5 @@
 //
-//  MountedStrategyCounterCompletionTests.swift
+//  MountedParsedCounterCompletionTests.swift
 //  SwiftUIConfigurationTests
 //
 
@@ -20,10 +20,10 @@ import Testing
 /// This suite runs against the counter directly — no window, no host cancel — so what it measures
 /// is the counter's own completion handling.
 
-@Suite("Mounted Strategy Counter Completion Tests", .serialized)
-struct MountedStrategyCounterCompletionTests {
-    /// A strategy whose parser stops the watch with a sentinel, the String source path.
-    private enum StringStopStrategy {
+@Suite("Mounted Parsed Key Counter Completion Tests", .serialized)
+struct MountedParsedCounterCompletionTests {
+    /// A parser that stops the watch with a sentinel, the String source path.
+    private enum StringStopParser {
         static let stopToken = "stop"
 
         static func parse(_ input: String) throws -> String {
@@ -33,7 +33,7 @@ struct MountedStrategyCounterCompletionTests {
     }
 
     /// The Int source path's equivalent.
-    private enum IntStopStrategy {
+    private enum IntStopParser {
         static let stopCode = -1
 
         static func parse(_ input: Int) throws -> Int {
@@ -48,7 +48,7 @@ struct MountedStrategyCounterCompletionTests {
     /// the observation, so a counter that cannot finish without a cancel shows up as a failure
     /// rather than as a hang.
     private static func waitForNaturalTermination<Payload: Sendable>(
-        _ counter: MountedStrategyWatchCounter<Payload>,
+        _ counter: MountedParsedWatchCounter<Payload>,
         timeout: Duration
     ) async -> Bool {
         let deadline = ContinuousClock.now.advanced(by: timeout)
@@ -65,16 +65,16 @@ struct MountedStrategyCounterCompletionTests {
         let provider = MutableInMemoryProvider(initialValues: [
             key: ConfigValue(.string("live"), isSecret: false)
         ])
-        let counter = MountedStrategyWatchCounter<String>()
+        let counter = MountedParsedWatchCounter<String>()
         let declared = ConfigurationKey<String>(
             ConfigKey("counter.stop.string"),
             default: "declared",
-            parse: StringStopStrategy.parse
+            parse: StringStopParser.parse
         )
         let descriptor = await counter.makeDescriptor(
             key: "counter.stop.string",
             defaultValue: "declared",
-            strategy: declared
+            wrapping: declared
         )
 
         let task = Task {
@@ -89,7 +89,7 @@ struct MountedStrategyCounterCompletionTests {
         #expect(await counter.waitForStarts(1))
 
         provider.setValue(
-            ConfigValue(.string(StringStopStrategy.stopToken), isSecret: false),
+            ConfigValue(.string(StringStopParser.stopToken), isSecret: false),
             forKey: key
         )
 
@@ -117,16 +117,16 @@ struct MountedStrategyCounterCompletionTests {
         let provider = MutableInMemoryProvider(initialValues: [
             key: ConfigValue(.int(7), isSecret: false)
         ])
-        let counter = MountedStrategyWatchCounter<Int>()
+        let counter = MountedParsedWatchCounter<Int>()
         let declared = ConfigurationKey<Int>(
             ConfigKey("counter.stop.int"),
             default: 0,
-            parse: IntStopStrategy.parse
+            parse: IntStopParser.parse
         )
         let descriptor = await counter.makeDescriptor(
             key: "counter.stop.int",
             defaultValue: 0,
-            strategy: declared
+            wrapping: declared
         )
 
         let task = Task {
@@ -141,7 +141,7 @@ struct MountedStrategyCounterCompletionTests {
         #expect(await counter.waitForStarts(1))
 
         provider.setValue(
-            ConfigValue(.int(IntStopStrategy.stopCode), isSecret: false),
+            ConfigValue(.int(IntStopParser.stopCode), isSecret: false),
             forKey: key
         )
 

@@ -4,37 +4,19 @@
 [![Swift 6.2+](https://img.shields.io/badge/Swift-6.2+-orange.svg)](https://swift.org)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20iOS%20%7C%20tvOS%20%7C%20watchOS%20%7C%20visionOS-lightgrey.svg)](https://developer.apple.com)
 
-SwiftUI integration for Apple's [Swift Configuration](https://github.com/apple/swift-configuration) 1.2.1 library.
-
-- 📚 **Documentation** - Available inline and via DocC
-- 💻 **Examples** - See [examples below](#quick-start)
-- 🚀 **Contributions** - Welcome! See [CONTRIBUTING.md](CONTRIBUTING.md)
-- 🪪 **License** - MIT License, see [LICENSE](LICENSE)
-
-## Overview
-
-SwiftUIConfiguration provides a declarative `@Configuration` property wrapper and macro-first declaration syntax that brings type-safe configuration management to SwiftUI applications. It connects SwiftUI views to Apple's `swift-configuration` `ConfigReader` through sendable key descriptors and typed reader witnesses, with deterministic lifecycle management, identity deduplication, and rich projection state.
-
-## Features
-
-- ✅ **Macro-First Declarations** - `@ConfigurationEntry` declares type-safe entries on `ConfigurationValues`; Swift selects built-in bindings from the typed initializer.
-- ✅ **SwiftUI Property Wrapper** - `@Configuration(\.keyPath)` reads cached/fallback values immediately and observes live updates.
-- ✅ **Standard & Conversion Types** - `String`, `Int`, `Double`, `Bool`, `[UInt8]`, `[[UInt8]]`, and their arrays, plus `ExpressibleByConfigString`, `ExpressibleByConfigInt`, and `RawRepresentable` conversions (for `RawValue == String` and `RawValue == Int`).
-- ✅ **Optional Semantics** - Carried by the declared type. `ConfigurationKey<Wrapped?>` needs no `default:` at all, and an absent key reads as `nil`.
-- ✅ **Deterministic Projection** - `$key` exposes explicit `phase`, `value`, `error`, and `lastUpdate` receipt times.
-- ✅ **Reader & Context Injection** - `ConfigurationReaderReference` with stable identity and merged hierarchical context.
-- ✅ **Lifecycle & Task Safety** - `@MainActor` serialized storage, automatic subscription cancellation, and stale-identity rejection.
-- ✅ **Descriptor Escape Hatch** - Generic `ConfigurationKey<Value>` and `ConfigurationValueBinding` witnesses remain fully supported for custom types and manual descriptor creation.
+SwiftUI integration for Apple's [Swift Configuration](https://github.com/apple/swift-configuration).
+Declare typed configuration entries once, read them in views with `@Configuration`, and get live
+updates from any `ConfigReader`.
 
 ## Requirements
 
 - Swift 6.2+
-- macOS 15.0+ / iOS 18.0+ / tvOS 18.0+ / watchOS 11.0+ / visionOS 2.0+
-- [Swift Configuration](https://github.com/apple/swift-configuration) 1.2.1+
+- iOS 18 / macOS 15 / tvOS 18 / watchOS 11 / visionOS 2
+- [swift-configuration](https://github.com/apple/swift-configuration) 1.2.1+
 
 ## Installation
 
-Add SwiftUIConfiguration to your `Package.swift` (Swift 6.2 or later):
+Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
@@ -46,430 +28,208 @@ targets: [
         dependencies: [
             .product(name: "SwiftUIConfiguration", package: "SwiftUIConfiguration")
         ]
-    ),
-    .testTarget(
-        name: "YourAppTests",
-        dependencies: [
-            "YourApp",
-            .product(name: "SwiftUIConfigurationTesting", package: "SwiftUIConfiguration")
-        ]
     )
 ]
 ```
 
-The package also vends `InfoPlistProvider` and `XcodeConfigProvider`. Six optional traits (`JSON`, `Logging`, `Reloading`, `CommandLineArguments`, `YAML`, `PropertyList`) mirror and forward the upstream `swift-configuration` traits; only `JSON` is on by default, and `Reloading` enables `Logging`.
+`SwiftUIConfiguration` re-exports Apple's `Configuration` module, so `ConfigReader`, `ConfigKey`
+and the providers are available without a separate import.
 
-> **Note on Upstream Module:** `SwiftUIConfiguration` re-exports Apple's upstream `Configuration` module and requires swift-configuration 1.2.1 or newer, exposing `ConfigReader`, `ConfigKey`, `ConfigValue`, and `ConfigProvider` without requiring a direct `swift-configuration` package dependency.
+Other products:
 
-For local development you can point at a checkout instead of the tagged release:
+- `InfoPlistProvider` and `XcodeConfigProvider` read values from a bundle's Info.plist.
+- `SwiftUIConfigurationTesting` is a test helper (see [Testing](#testing)).
+
+The package traits `JSON`, `Logging`, `Reloading`, `CommandLineArguments`, `YAML` and
+`PropertyList` turn on the upstream traits with the same names. Only `JSON` is on by default.
+
+## Usage
+
+### 1. Declare entries
 
 ```swift
-.package(path: "../SwiftUIConfiguration")
-```
-
-## Quick Start
-
-### 1. Declare Configuration Entries
-
-Extend `ConfigurationValues` with `@ConfigurationEntry`:
-
-```swift
-import Foundation
 import SwiftUIConfiguration
 
 extension ConfigurationValues {
     @ConfigurationEntry
-    public var apiTimeout: ConfigurationKey<Int> = .init("api.timeout", default: 30)
-
-    // An optional entry needs no `default:`. Absence is `nil` from the very first emission.
-    @ConfigurationEntry
-    public var experimentalFeature: ConfigurationKey<Bool?> = .init("features.experimental")
+    var apiTimeout: ConfigurationKey<Int> = .init("api.timeout", default: 30)
 
     @ConfigurationEntry
-    public var apiKey: ConfigurationKey<String> = .init("api.key", default: "", isSecret: true)
-
-    @ConfigurationEntry
-    public var allowedHosts: ConfigurationKey<[String]> =
-        .init("security.allowedHosts", default: ["api.example.com"])
-
-    // A standard type needs no binding: `URL` is already `ExpressibleByConfigString`.
-    @ConfigurationEntry
-    public var apiEndpoint: ConfigurationKey<URL> = .init(
+    var apiEndpoint: ConfigurationKey<URL> = .init(
         "api.endpoint",
         default: URL(string: "https://api.example.com")!
     )
 
-    // A custom strategy parses the raw value itself. `parse(_:)` is synchronous and bounded.
+    // An optional entry has no default. A missing key reads as nil.
     @ConfigurationEntry
-    public var retryDelay: ConfigurationKey<Duration> = .init(
-        "api.retryDelay",
-        default: .seconds(2),
-        strategy: MillisecondsAsDuration()
-    )
+    var experimentalFeature: ConfigurationKey<Bool?> = .init("features.experimental")
+
+    @ConfigurationEntry
+    var apiKey: ConfigurationKey<String> = .init("api.key", default: "", isSecret: true)
 }
 ```
 
-> **Note on Types:** the type is declared once, on the property. Because the initializer is
-> type-checked against that declared type, enum shorthands, empty collections and converted
-> values all resolve normally — there is no untyped attribute parameter to work around.
+Subscriptions are matched by descriptor identity, so each `ConfigurationKey` needs a single
+stable owner: a `@ConfigurationEntry` property (or a `static let`), never a key created inside
+`body`.
 
-Subscriptions are matched by descriptor identity, so every `ConfigurationKey` needs a single stable owner: a `@ConfigurationEntry` property or a `static let`, never a key built inside `body`.
-
-> **Naming:** the `@Configuration` property wrapper shadows the upstream `Configuration` module name, so write `ConfigReader` rather than `Configuration.ConfigReader` in files that import `SwiftUIConfiguration`. `ConfigurationKey` (this package's typed descriptor) wraps the upstream `ConfigKey` (the key path).
-
-### 2. Provide Configuration in the View Hierarchy
-
-Create a `ConfigurationReaderReference` at your composition root and inject it using the `.configurationReader(_:)` modifier:
+### 2. Provide a reader
 
 ```swift
-import SwiftUI
-import Configuration
-import SwiftUIConfiguration
-
 @main
 struct MyApp: App {
-    let readerReference: ConfigurationReaderReference
-
-    init() {
-        let reader = ConfigReader(providers: [
+    let reader = ConfigurationReaderReference(
+        ConfigReader(providers: [
             EnvironmentVariablesProvider(),
-            InMemoryProvider(values: [
-                "api.endpoint": "https://api.production.com",
-                "api.timeout": 15
-            ])
+            InMemoryProvider(values: ["api.timeout": 15])
         ])
-        self.readerReference = ConfigurationReaderReference(reader)
-    }
+    )
 
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .configurationReader(readerReference)
+                .configurationReader(reader)
                 .configurationContext(["environment": .string("production")])
         }
     }
 }
 ```
 
-### 3. Use `@Configuration` in Views
+Keep the `ConfigurationReaderReference` alive for as long as the views should stay subscribed,
+for example as a property of the app.
 
-Consume entries using key paths on `ConfigurationValues`:
+### 3. Read values in views
 
 ```swift
 struct ContentView: View {
     @Configuration(\.apiEndpoint) private var endpoint
     @Configuration(\.apiTimeout) private var timeout
-    @Configuration(\.experimentalFeature) private var experimental
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text("Endpoint: \(endpoint.absoluteString)")
-            Text("Timeout: \(timeout)s")
-            if let experimental {
-                Text("Experimental feature: \(experimental ? "Enabled" : "Disabled")")
-            } else {
-                Text("Experimental feature not configured")
-            }
-        }
+        Text("\(endpoint.absoluteString), timeout \(timeout)s")
     }
 }
 ```
 
-## Parsing Strategies
+The view shows the declared default right away and updates whenever the reader reports a new
+value.
 
-Swift already converts `String`, `Int`, `Double`, `Bool`, their arrays, and every type that
-conforms to `ExpressibleByConfigString`, `ExpressibleByConfigInt`, or `RawRepresentable` whose
-`RawValue` is `String` or `Int` — including `URL`, `UUID`, `Date`, `Duration` and `FilePath`. You
-need a strategy only when the raw value needs something a standard converter will not do.
+## Converting Values
 
-A strategy is a `Sendable` type with one synchronous, bounded method:
+These types work without any extra argument: `String`, `Int`, `Double`, `Bool`, arrays of them,
+`[UInt8]`, `[[UInt8]]`, raw-value enums with a `String` or `Int` raw value, and types that
+conform to `ExpressibleByConfigString` or `ExpressibleByConfigInt` (`URL`, `UUID`, `Date`,
+`Duration`, ...), plus optionals of all of these.
 
-```swift
-public protocol ConfigurationParseStrategy<Input, Output>: Sendable {
-    associatedtype Input: Sendable
-    associatedtype Output: Sendable
-
-    func parse(_ input: Input) throws -> Output
-}
-```
-
-`Output` is only required to be `Sendable` — it need not be `Equatable` or `Codable`, so a
-strategy can produce a richer value than the library could otherwise compare:
-
-```swift
-struct MillisecondsAsDuration: ConfigurationParseStrategy {
-    func parse(_ input: Int) throws -> Duration {
-        guard 1...60_000 ~= input else { throw DelayError.outOfRange(input) }
-        return .milliseconds(input)
-    }
-}
-
-enum DelayError: Error {
-    case outOfRange(Int)
-}
-```
-
-Pass it with `strategy:`, or with no `default:` to make the key optional:
+For anything else, pass a `parse:` closure. Its parameter type, `String` or `Int`, chooses which
+raw value is read. A Foundation parse strategy can be passed as its `parse` method:
 
 ```swift
 extension ConfigurationValues {
     @ConfigurationEntry
     var retryDelay: ConfigurationKey<Duration> = .init(
-        "api.retryDelay",
+        "api.retryDelayMilliseconds",
         default: .seconds(2),
-        strategy: MillisecondsAsDuration()
+        parse: { (milliseconds: Int) in .milliseconds(milliseconds) }
     )
 
     @ConfigurationEntry
-    var optionalDelay: ConfigurationKey<Duration?> = .init(
-        "api.optionalDelay",
-        strategy: MillisecondsAsDuration()
-    )
-}
-```
-
-### Foundation parsers
-
-A Foundation `ParseStrategy` goes straight in, with no wrapper type of yours:
-
-```swift
-extension ConfigurationValues {
-    @ConfigurationEntry
-    var launchDate: ConfigurationKey<Date> = .init(
+    var launchDate: ConfigurationKey<Date?> = .init(
         "app.launchDate",
-        default: .init(timeIntervalSince1970: 0),
-        parseStrategy: Date.ISO8601FormatStyle.iso8601
+        parse: Date.ISO8601FormatStyle.iso8601.parse
     )
 }
 ```
 
-The bridge requires the parser to be `Sendable` and states it once; nothing else about your
-parser changes.
+`parse:` is also how you pick a conversion for a type that matches two automatic ones, such as an
+`Int` enum that is also `ExpressibleByConfigInt`.
 
-### When a family is ambiguous
+If a value cannot be converted (the parser throws, or a raw value has no matching case), the
+entry keeps its last good value and its phase becomes `.failed`; a later valid value recovers.
+For secret entries the error never contains the raw value.
 
-Automatic conversion covers `String`, `Int`, `Double`, `Bool`, their arrays, and every type
-conforming to `ExpressibleByConfigString`, `ExpressibleByConfigInt`, or `RawRepresentable` whose
-`RawValue` is `String` or `Int`. It does not cover every raw type.
+## Phase and Errors
 
-A value that satisfies two of those rules has two applicable conversions, and Swift will not pick
-one for you. The type below is both `ExpressibleByConfigString` and `RawRepresentable<Int>`:
-
-```swift
-enum Mode: Int, ExpressibleByConfigString, Sendable {
-    case compact
-    case expanded
-
-    init?(configString: String) {
-        self = configString == "expanded" ? .expanded : .compact
-    }
-
-    var description: String { "\(rawValue)" }
-}
-
-extension ConfigurationValues {
-    // Ambiguous without help, so the raw-`Int` conversion is named explicitly.
-    @ConfigurationEntry
-    var mode: ConfigurationKey<Mode> = .init(
-        "app.mode",
-        default: .compact,
-        binding: .int(rawRepresentable: Mode.self)
-    )
-}
-```
-
-Name a `binding:` in the other cases where the automatic forms do not reach: a custom watch
-behavior, a raw kind other than `String` or `Int`, or any shape you want to control yourself.
-
-### What a strategy does at runtime
-
-- **A parse error belongs to one emission.** The projection keeps its last good value and its
-  `lastUpdate`, moves `phase` to `.failed`, and the same subscription keeps reading. A later valid
-  value recovers without any re-subscription.
-- **`CancellationError` ends the watch quietly.** The subscription is released and no failure is
-  published. Any other thrown error is an ordinary failed emission.
-- **Parsing is synchronous and bounded.** Do not do I/O or block in `parse(_:)`; an unbounded parse
-  belongs behind an explicit `binding:` of your own.
-- **Secret keys mask a parser's error only.** For `isSecret: true` the surfaced error is replaced
-  with an opaque one that retains no input, default, key or underlying error, because a parser's own
-  error may carry the raw value in its text. Reader, provider and reporter failures are upstream's
-  and are not sanitized by this library.
-
-## Projection and Lifecycle State
-
-Access lifecycle and diagnostic metadata using the projected value (`$` prefix):
+The projected value (`$name`) exposes the current `phase`, `error` and `lastUpdate`:
 
 ```swift
 struct StatusView: View {
-    @Configuration(\.apiKey) private var apiKey
+    @Configuration(\.apiTimeout) private var timeout
 
     var body: some View {
-        VStack {
-            Text("API Key: \(apiKey.isEmpty ? "Not set" : "***")")
-
-            switch $apiKey.phase {
-            case .initial:
-                Text("Using initial default value")
-            case .live:
-                Text("Live value: \($apiKey.value)")
-            case .failed(let error):
-                Text("Update failed: \(error.localizedDescription) (retaining: \($apiKey.value))")
-                    .foregroundColor(.red)
-            case .missingReader:
-                Text("No configuration reader in the environment")
-                    .foregroundColor(.orange)
-            }
-
-            if let lastUpdate = $apiKey.lastUpdate {
-                Text("Last updated: \(lastUpdate.formatted())")
-                    .font(.caption)
-            }
+        switch $timeout.phase {
+        case .initial:
+            Text("Default: \(timeout)s")
+        case .live:
+            Text("Timeout: \(timeout)s")
+        case .failed(let error):
+            Text("Keeping \(timeout)s: \(error.localizedDescription)")
+        case .missingReader:
+            Text("No configuration reader in the environment")
         }
     }
 }
 ```
 
-## Missing-Reader Policy
+Without a reader in the environment, an entry shows its declared default, reports
+`.missingReader` and starts no watch.
 
-When no `ConfigurationReaderReference` is installed in the view hierarchy, `@Configuration`:
-- Retains its declared default (`nil` for optional keys) immediately so views render without crashing;
-- Transitions phase to `.missingReader`;
-- Starts no watch tasks and performs zero I/O.
+## Naming
 
-## Testing with `SwiftUIConfigurationTesting`
+The `@Configuration` property wrapper shadows the upstream `Configuration` module name, so in a
+file that imports `SwiftUIConfiguration` write `ConfigReader`, not `Configuration.ConfigReader`.
+`ConfigurationKey` is this package's typed entry; it wraps the upstream `ConfigKey`.
 
-The `SwiftUIConfigurationTesting` library provides deterministic test support for SwiftUI views and custom `ConfigProvider` authors:
+## Testing
 
-### 1. Driving Views with `ConfigurationTestFixture`
-
-Use `ConfigurationTestFixture` to seed test values, inject a stable `ConfigurationReaderReference`, and test live updates without manual plumbing:
+Add `SwiftUIConfigurationTesting` to your test target:
 
 ```swift
-import SwiftUI
-import SwiftUIConfigurationTesting
-import Testing
+.testTarget(
+    name: "YourAppTests",
+    dependencies: [
+        "YourApp",
+        .product(name: "SwiftUIConfigurationTesting", package: "SwiftUIConfiguration")
+    ]
+)
+```
 
-@Suite("Settings View Tests")
-struct SettingsViewTests {
-    @Test("SettingsView renders feature flags from test fixture")
-    @MainActor
-    func testSettingsView() {
-        let fixture = ConfigurationTestFixture(initialValues: [
-            "features.betaAccess": ConfigValue(.bool(true), isSecret: false),
-            "api.timeout": ConfigValue(.int(60), isSecret: false)
-        ])
+`ConfigurationTestFixture` wraps a mutable in-memory provider and a reader reference. Install it
+on a view (in a preview or a test host) and change values while the view is running:
 
-        let view = SettingsView()
-            .configurationTestFixture(fixture, context: ["env": .string("test")])
+```swift
+let fixture = ConfigurationTestFixture(initialValues: [
+    "api.timeout": ConfigValue(.int(60), isSecret: false)
+])
 
-        _ = view
-    }
+#Preview {
+    ContentView()
+        .configurationTestFixture(fixture)
+}
+
+@Test func timeoutUpdates() {
+    #expect(fixture.reader.int(forKey: "api.timeout") == 60)
+    fixture.setValue(ConfigValue(.int(5), isSecret: false), forKey: "api.timeout")
+    #expect(fixture.reader.int(forKey: "api.timeout") == 5)
 }
 ```
 
-### 2. Validating Custom Providers with `ProviderCompatibilityTest`
+`ProviderCompatibilityTest` runs Apple's provider compatibility suite against your own
+`ConfigProvider`. See the DocC article "Testing Configuration Providers and Views".
 
-Validate custom `ConfigProvider` implementations against Apple's upstream compatibility suite:
+## Adapters
 
-```swift
-@Test("Custom provider passes compatibility suite")
-func testProviderCompatibility() async throws {
-    let provider = MyCustomProvider()
-    for (key, value) in ProviderCompatibilityTest.standardValues {
-        provider.store(key: key, value: value)
-    }
+Providers for third-party services live in their own packages. They depend only on
+`swift-configuration`, so they work with any `ConfigReader`, and with this package in SwiftUI
+apps:
 
-    let compatibility = ProviderCompatibilityTest(provider: provider)
-    try await compatibility.run()
-}
-```
-
-## External Adapters
-
-Vendor SDK adapters are maintained as independent sibling packages in this workspace to keep the core runtime dependency graph minimal and pure:
-
-- **Firebase Remote Config Adapter** (`../SwiftUIConfigurationFirebase`):
-  Provides `FirebaseRemoteConfigProvider` connecting [Firebase Remote Config](https://firebase.google.com/docs/remote-config) (Firebase iOS SDK 12.17.0) to Apple's `ConfigProvider` protocol and `ConfigReader`.
-- **OpenFeature Adapter** (`../SwiftUIConfigurationOpenFeature`):
-  Provides `OpenFeatureConfigProvider` connecting the [OpenFeature Swift SDK](https://github.com/open-feature/swift-sdk) (0.5.0) to Apple's `ConfigProvider` protocol and `ConfigReader`.
-
-Both adapters consume `SwiftUIConfiguration` via local path dependencies (`.package(path: "../SwiftUIConfiguration")`) and are validated against `SwiftUIConfigurationTesting`'s `ProviderCompatibilityTest`.
-
-## Coverage Matrix
-
-| Feature / Area | Status | Description |
-|---|---|---|
-| Macro declarations (`@ConfigurationEntry`) | ✅ Implemented (Core) | Type-safe entries on `ConfigurationValues` with automatic binding inference |
-| `String`, `Int`, `Double`, `Bool` | ✅ Implemented (Core) | Full default and optional reader binding support and inference |
-| `[String]`, `[Int]`, `[Double]`, `[Bool]` | ✅ Implemented (Core) | Built-in array and optional-array bindings and inference |
-| `[UInt8]`, `[[UInt8]]` | ✅ Implemented (Core) | Byte array and byte chunk bindings and inference |
-| `ExpressibleByConfigString` | ✅ Implemented (Core) | Typed string conversions (`URL`, `FilePath`, custom types) |
-| `ExpressibleByConfigInt` | ✅ Implemented (Core) | Typed integer conversions |
-| `RawRepresentable<String>`, `RawRepresentable<Int>` | ✅ Implemented (Core) | Enum and raw representable conversions |
-| Dynamic `@Configuration` property wrapper | ✅ Implemented (Core) | Key path initializer on `@MainActor` |
-| `ConfigurationReaderReference` & Context | ✅ Implemented (Core) | Reference injection and merged context hierarchy |
-| Lifecycle state machine (`ConfigurationPhase`) | ✅ Implemented (Core) | `.initial`, `.live`, `.failed`, and `.missingReader` |
-| Manual `ConfigurationKey` descriptor API | ✅ Implemented (Core) | Stable escape hatch for custom adapters and code generators |
-| Testing product (`SwiftUIConfigurationTesting`) | ✅ Implemented (Core) | Opt-in `ConfigurationTestFixture` and `ProviderCompatibilityTest` |
-| Firebase Remote Config adapter | ❌ Not verified here | Sibling package `SwiftUIConfigurationFirebase` (`FirebaseRemoteConfigProvider`) — external, not validated in this repository |
-| OpenFeature provider adapter | ❌ Not verified here | Sibling package `SwiftUIConfigurationOpenFeature` (`OpenFeatureConfigProvider`) — external, not validated in this repository |
-| Required-value preflight | ❌ Out of core | Validate required values through Apple's upstream required-read APIs; this package does not add a second SwiftUI wrapper |
-| Vendor SDK bundling | ❌ Out of core | Core depends solely on SwiftUI and Apple's `swift-configuration` |
-| Secret storage / Encryption | ❌ Out of core | `isSecret` metadata flags values for diagnostic redaction; not a secure vault |
-| Persistence ownership | ❌ Out of core | Adapters bridge existing storage backends; core does not own DB lifecycles |
-
-## Migration Notes
-
-These are the breaking changes from the argument-based entry API.
-
-- **`@ConfigurationEntry` takes no arguments.** Move the key, default, secret flag and binding
-  into the property's own initializer:
-
-  ```swift
-  // Before
-  @ConfigurationEntry("api.timeout", default: 30, isSecret: true)
-  var apiTimeout: ConfigurationKey<Int>
-
-  // After
-  @ConfigurationEntry
-  var apiTimeout: ConfigurationKey<Int> = .init("api.timeout", default: 30, isSecret: true)
-  ```
-
-- **The binding namespace moved.** `ConfigurationBindings.string(as:)` becomes a factory on the
-  binding type itself, `.string(as: URL.self)`, so the binding's owner is the value it produces.
-
-- **Descriptors are reference types.** `ConfigurationKey<Value>` is a final class so identity is
-  meaningful: a subscription is keyed on the descriptor object. Two descriptors with equal fields
-  are still two contracts. **Own them stably** — a `static let`, a stored property, or the
-  generated static peer. Building one inside `body` or an initializer that runs per read creates a
-  new contract each time and restarts the subscription every time.
-
-- **Optional values are carried by the type.** Declare `ConfigurationKey<String?>` and give it no
-  `default:`. A missing key then reads as `nil`, which is what a caller wants and what a separate
-  optional spelling would only duplicate. The older `default: nil` spelling still compiles but is
-  deprecated.
-
-- **Reader references own identity.** `ConfigurationReaderReference` no longer takes a
-  caller-supplied `id:`; two references over the same reader are still two references. Keep one
-  reference alive for as long as its subscriptions should live.
-
-- **Values freeze at provider construction.** A property-list provider snapshots its source when
-  it is created, so mutating the source afterwards is not observed. This is deliberate: an
-  earlier snapshot could disagree with a later read of an unchanged key.
-
-- **Numbers are converted losslessly, or not at all.** An integer that `Double` cannot represent
-  exactly is rejected rather than rounded, and a value outside the signed range is refused
-  rather than wrapped. `Bool` converts to `1`/`0` and back; any non-zero number is `true`, which
-  makes `NaN` true. Bytes come from `Data` in a property list — there is no base64 or hex step.
-
-- **Traits are opt-in per feature.** Six traits mirror the upstream ones and are forwarded
-  conditionally; only `JSON` is on by default. The core library builds with every optional
-  upstream feature switched off.
-
-- **No required-value wrapper.** A value that must exist before first use is validated through
-  Apple's upstream required-read APIs at startup, not by a second SwiftUI wrapper.
-- **Upstream Re-Export:** `SwiftUIConfiguration` re-exports the upstream `Configuration` module, so `ConfigKey` is available without separate import statements.
+- [SwiftUIConfigurationFirebase](https://github.com/stalkermv/SwiftUIConfigurationFirebase):
+  Firebase Remote Config provider. It has no Firebase dependency itself; the
+  `SwiftUIConfigurationFirebaseSDK` package connects it to the Firebase iOS SDK (12.17.0+).
+- SwiftUIConfigurationOpenFeature: OpenFeature provider for the
+  [OpenFeature Swift SDK](https://github.com/open-feature/swift-sdk) 0.7.0+ (not available on
+  visionOS).
 
 ## License
 
-SwiftUIConfiguration is available under the MIT license. See [LICENSE](LICENSE) for details.
+MIT. See [LICENSE](LICENSE).

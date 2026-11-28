@@ -35,29 +35,21 @@ Add `SwiftUIConfigurationTesting` to your test target's dependencies in `Package
 
 ### Seeding Values and Installing on Views
 
-You can initialize a fixture with dictionary string keys or explicit `AbsoluteConfigKey` instances:
+Seed a fixture with string keys or `AbsoluteConfigKey` values, then install it on a view, for example in a preview or a hosted UI test:
 
 ```swift
 import SwiftUI
 import SwiftUIConfigurationTesting
 import Testing
 
-@Suite("Settings View Tests")
-struct SettingsViewTests {
-    @Test("SettingsView renders feature flags from test fixture")
-    @MainActor
-    func testSettingsView() {
-        let fixture = ConfigurationTestFixture(initialValues: [
-            "features.betaAccess": ConfigValue(.bool(true), isSecret: false),
-            "api.timeout": ConfigValue(.int(60), isSecret: false)
-        ])
+let fixture = ConfigurationTestFixture(initialValues: [
+    "features.betaAccess": ConfigValue(.bool(true), isSecret: false),
+    "api.timeout": ConfigValue(.int(60), isSecret: false)
+])
 
-        let view = SettingsView()
-            .configurationTestFixture(fixture, context: ["env": .string("test")])
-
-        // Verify view setup or execute snapshot assertions
-        _ = view
-    }
+#Preview("Beta access on") {
+    SettingsView()
+        .configurationTestFixture(fixture, context: ["env": .string("test")])
 }
 ```
 
