@@ -25,4 +25,4 @@ First tagged release, planned as 0.1.0. It replaces the untagged prototype previ
 
 - `ConfigurationKey` is a final class; subscriptions are matched by descriptor identity, so each descriptor needs one stable owner.
 - `@ConfigurationEntry` takes no arguments, and `@Configuration` is created from a key path only.
-- Requires Swift 6.2 and swift-configuration 1.2.1 or newer.
+- Requires Swift 6.2 and swift-configuration 1.2.1 or newer. The macro target accepts swift-syntax from 600.0.0 up to, but not including, 700.0.0.
