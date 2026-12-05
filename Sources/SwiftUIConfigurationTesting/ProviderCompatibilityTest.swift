@@ -1,10 +1,3 @@
-//
-//  ProviderCompatibilityTest.swift
-//  SwiftUIConfigurationTesting
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 import Configuration
 import ConfigurationTesting
 import Foundation

@@ -1,10 +1,3 @@
-//
-//  ConfigurationProjection.swift
-//  SwiftUIConfiguration
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 import Foundation
 
 /// The value of a `@Configuration` property together with its phase and update time.

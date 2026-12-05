@@ -1,10 +1,3 @@
-//
-//  ConfigurationValues.swift
-//  SwiftUIConfiguration
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 /// A container for configuration key descriptors.
 ///
 /// Extend `ConfigurationValues` to declare configuration entries using the `@ConfigurationEntry` macro:

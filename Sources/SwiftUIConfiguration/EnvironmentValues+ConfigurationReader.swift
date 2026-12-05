@@ -1,10 +1,3 @@
-//
-//  EnvironmentValues+ConfigurationReader.swift
-//  SwiftUIConfiguration
-//
-//  Created by Valeriy Malishevskyi on 02.10.2025.
-//
-
 import Configuration
 import Foundation
 import SwiftUI

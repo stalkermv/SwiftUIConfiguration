@@ -1,10 +1,3 @@
-//
-//  ConfigurationValueTests.swift
-//  SwiftUIConfigurationTests
-//
-//  Created by Valeriy Malishevskyi on 28.11.2026.
-//
-
 import Configuration
 import Foundation
 import Testing

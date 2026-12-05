@@ -1,10 +1,3 @@
-//
-//  ConfigurationStorage.swift
-//  SwiftUIConfiguration
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 import Configuration
 import Foundation
 import Observation

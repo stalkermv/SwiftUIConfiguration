@@ -1,10 +1,3 @@
-//
-//  ConfigurationEntryMacroTests.swift
-//  SwiftUIConfigurationMacroTests
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 import SwiftSyntaxMacros
 import SwiftSyntaxMacrosTestSupport
 import SwiftUIConfigurationMacros

@@ -1,10 +1,3 @@
-//
-//  ConfigurationEntryDiagnostic.swift
-//  SwiftUIConfigurationMacros
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 import SwiftDiagnostics
 import SwiftSyntax
 import SwiftSyntaxMacros

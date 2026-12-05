@@ -1,10 +1,3 @@
-//
-//  Fixture.swift
-//  SwiftUIConfigurationMacroFixture
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 import Foundation
 import SwiftUIConfiguration
 

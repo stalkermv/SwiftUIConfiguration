@@ -1,10 +1,3 @@
-//
-//  ConfigurationPhase.swift
-//  SwiftUIConfiguration
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 import Foundation
 
 /// The lifecycle phase of a configuration property.

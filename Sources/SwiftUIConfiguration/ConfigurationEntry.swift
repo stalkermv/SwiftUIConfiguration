@@ -1,10 +1,3 @@
-//
-//  ConfigurationEntry.swift
-//  SwiftUIConfiguration
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 /// Declares a configuration key descriptor property on `ConfigurationValues`.
 ///
 /// Apply `@ConfigurationEntry` to a `ConfigurationKey<Value>` property in an extension of

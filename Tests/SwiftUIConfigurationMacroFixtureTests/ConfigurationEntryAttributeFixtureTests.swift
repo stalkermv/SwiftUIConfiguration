@@ -1,10 +1,3 @@
-//
-//  ConfigurationEntryAttributeFixtureTests.swift
-//  SwiftUIConfigurationMacroFixtureTests
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 @testable import SwiftUIConfiguration
 import Testing
 

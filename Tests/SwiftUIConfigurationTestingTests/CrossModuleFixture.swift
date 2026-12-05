@@ -1,10 +1,3 @@
-//
-//  CrossModuleFixture.swift
-//  SwiftUIConfigurationTestingTests
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 import SwiftUI
 import SwiftUIConfigurationTesting
 
@@ -33,4 +26,3 @@ private func verifyLiteralOverloadResolution(fixture: ConfigurationTestFixture) 
     fixture.setValue("value", forKey: "feature.enabled")
     fixture.removeValue(forKey: "feature.enabled")
 }
-

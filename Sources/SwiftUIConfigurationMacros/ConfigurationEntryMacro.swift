@@ -1,10 +1,3 @@
-//
-//  ConfigurationEntryMacro.swift
-//  SwiftUIConfigurationMacros
-//
-//  Created by Valeriy Malishevskyi on 03.10.2026.
-//
-
 import SwiftSyntax
 import SwiftSyntaxMacros
 
