@@ -7,3 +7,6 @@ DerivedData/
 Package.resolved
 *.pyc
 .docc-build
+
+# Local research, decisions, reviews, plans, and verification evidence.
+/docs/

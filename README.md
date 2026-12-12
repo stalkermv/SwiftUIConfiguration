@@ -1,336 +1,249 @@
 # SwiftUIConfiguration
 
 [![Tests](https://github.com/stalkermv/SwiftUIConfiguration/actions/workflows/tests.yml/badge.svg)](https://github.com/stalkermv/SwiftUIConfiguration/actions/workflows/tests.yml)
-[![Swift 6.0+](https://img.shields.io/badge/Swift-6.0+-orange.svg)](https://swift.org)
-[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20iOS%20%7C%20tvOS%20%7C%20watchOS-lightgrey.svg)](https://developer.apple.com)
+[![Swift 6.2+](https://img.shields.io/badge/Swift-6.2+-orange.svg)](https://swift.org)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20iOS%20%7C%20tvOS%20%7C%20watchOS%20%7C%20visionOS-lightgrey.svg)](https://developer.apple.com)
 
-SwiftUI integration for Apple's [Swift Configuration](https://github.com/apple/swift-configuration) library.
+SwiftUI integration for Apple's [Swift Configuration](https://github.com/apple/swift-configuration).
+Declare typed configuration entries once, read them in views with `@Configuration`, and get live
+updates from any `ConfigReader`.
 
-- 📚 **Documentation** - Available inline and via DocC
-- 💻 **Examples** - See [examples below](#examples)
-- 🚀 **Contributions** - Welcome! See [CONTRIBUTING.md](CONTRIBUTING.md)
-- 🪪 **License** - MIT License, see [LICENSE](LICENSE)
+## Requirements
 
-## Overview
-
-SwiftUIConfiguration provides a declarative `@Configuration` property wrapper that brings type-safe configuration management to SwiftUI applications. It seamlessly integrates with SwiftUI's environment system and supports all configuration providers from the Swift Configuration library.
-
-## Features
-
-- ✅ **SwiftUI Property Wrapper** - Use `@Configuration` in your views
-- ✅ **Type-Safe** - Leverage Swift's type system for configuration keys
-- ✅ **All Standard Types** - String, Int, Double, Bool, and their arrays
-- ✅ **Optional Support** - Full support for optional values
-- ✅ **Projected Value** - Access errors, loading state, and metadata via `$`
-- ✅ **Provider Hierarchy** - Environment variables, JSON, YAML, and more
-- ✅ **Secrets Support** - Built-in handling for sensitive values
-- ✅ **Hot Reloading** - Dynamic updates with reactive SwiftUI integration
+- Swift 6.2+
+- iOS 18 / macOS 15 / tvOS 18 / watchOS 11 / visionOS 2
+- [swift-configuration](https://github.com/apple/swift-configuration) 1.2.1+
 
 ## Installation
 
-> Important: While SwiftUIConfiguration's API is in development, use `.upToNextMinor(from: "...")` to avoid unexpected breaking changes.
-
-Add to your `Package.swift`:
+Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/apple/swift-configuration.git", from: "0.1.0"),
-    .package(url: "https://github.com/stalkermv/SwiftUIConfiguration.git", .upToNextMinor(from: "0.1.0"))
+    .package(url: "https://github.com/stalkermv/SwiftUIConfiguration.git", from: "0.1.0")
 ],
 targets: [
     .target(
         name: "YourApp",
         dependencies: [
-            .product(name: "Configuration", package: "swift-configuration"),
             .product(name: "SwiftUIConfiguration", package: "SwiftUIConfiguration")
         ]
     )
 ]
 ```
 
-## Quick Start
+`SwiftUIConfiguration` re-exports Apple's `Configuration` module, so `ConfigReader`, `ConfigKey`
+and the providers are available without a separate import.
 
-### 1. Define Configuration Keys
+The package also has a test helper product, `SwiftUIConfigurationTesting` (see
+[Testing](#testing)). To use optional swift-configuration features such as YAML files, add
+`swift-configuration` to your package with the traits you need.
+
+## Usage
+
+### 1. Declare entries
 
 ```swift
 import SwiftUIConfiguration
 
-struct APIEndpointKey: ConfigurationKey {
-    static let name = "API_ENDPOINT"
-    static let defaultValue = "https://api.example.com"
-}
+extension ConfigurationValues {
+    @ConfigurationEntry
+    var apiTimeout: ConfigurationKey<Int> = .init("api.timeout", default: 30)
 
-struct APITimeoutKey: ConfigurationKey {
-    static let name = "API_TIMEOUT"
-    static let defaultValue: TimeInterval = 30
-}
+    @ConfigurationEntry
+    var apiEndpoint: ConfigurationKey<URL> = .init(
+        "api.endpoint",
+        default: URL(string: "https://api.example.com")!
+    )
 
-// Convenience extensions for cleaner API
-extension ConfigurationKey where Self == APIEndpointKey {
-    static var apiEndpoint: Self { .init() }
-}
+    // An optional entry has no default. A missing key reads as nil.
+    @ConfigurationEntry
+    var experimentalFeature: ConfigurationKey<Bool?> = .init("features.experimental")
 
-extension ConfigurationKey where Self == APITimeoutKey {
-    static var apiTimeout: Self { .init() }
+    @ConfigurationEntry
+    var apiKey: ConfigurationKey<String> = .init("api.key", default: "", isSecret: true)
 }
 ```
 
-### 2. Set Up Configuration in Your App
+Subscriptions are matched by descriptor identity, so each `ConfigurationKey` needs a single
+stable owner: a `@ConfigurationEntry` property (or a `static let`), never a key created inside
+`body`.
+
+### 2. Provide a reader
 
 ```swift
-import SwiftUI
-import Configuration
-import SwiftUIConfiguration
-
 @main
 struct MyApp: App {
-    let config: ConfigReader
-    
-    init() {
-        // Create configuration reader with provider hierarchy
-        config = ConfigReader(providers: [
-            // 1. Check environment variables first
+    let reader = ConfigurationReaderReference(
+        ConfigReader(providers: [
             EnvironmentVariablesProvider(),
-            
-            // 2. Fall back to hardcoded defaults
-            InMemoryProvider(values: [
-                "API_ENDPOINT": "https://api.production.com",
-                "API_TIMEOUT": 30
-            ])
+            InMemoryProvider(values: ["api.timeout": 15])
         ])
-    }
-    
+    )
+
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .configurationReader(config)
+                .configurationReader(reader)
+                .configurationContext(["environment": .string("production")])
         }
     }
 }
 ```
 
-### 3. Use Configuration in Views
+Keep the `ConfigurationReaderReference` alive for as long as the views should stay subscribed,
+for example as a property of the app.
+
+### 3. Read values in views
 
 ```swift
 struct ContentView: View {
-    @Configuration(.apiEndpoint) var endpoint
-    @Configuration(.apiTimeout) var timeout
-    
+    @Configuration(\.apiEndpoint) private var endpoint
+    @Configuration(\.apiTimeout) private var timeout
+
     var body: some View {
-        VStack {
-            Text("API Endpoint: \(endpoint)")
-            Text("Timeout: \(Int(timeout))s")
-        }
+        Text("\(endpoint.absoluteString), timeout \(timeout)s")
     }
 }
 ```
 
-## Advanced Usage
+The view shows the declared default right away and updates whenever the reader reports a new
+value.
 
-### Error Handling with Projected Value
+## Converting Values
 
-Access configuration metadata using the `$` prefix:
+A key can hold `String`, `Int`, `Double`, `Bool`, arrays of them, `[UInt8]`, `[[UInt8]]`, `URL`,
+`UUID`, `Date`, `Duration`, and optionals of all of these. Raw-value enums and types that conform
+to `ExpressibleByConfigString` or `ExpressibleByConfigInt` need one line, `ConfigurationValue`:
+
+```swift
+enum Mode: String, ConfigurationValue {
+    case compact, expanded
+}
+
+extension ConfigurationValues {
+    @ConfigurationEntry
+    var mode: ConfigurationKey<Mode> = .init("app.mode", default: .compact)
+}
+```
+
+For anything else, pass a `parse:` closure. Its parameter type (`String`, `Int`, `Double`,
+`[String]`, ...) chooses which raw value is read, so always write it out. A Foundation parse
+strategy can be passed as its `parse` method:
+
+```swift
+extension ConfigurationValues {
+    @ConfigurationEntry
+    var retryDelay: ConfigurationKey<Duration> = .init(
+        "api.retryDelayMilliseconds",
+        default: .seconds(2),
+        parse: { (milliseconds: Int) in .milliseconds(milliseconds) }
+    )
+
+    @ConfigurationEntry
+    var launchDate: ConfigurationKey<Date?> = .init(
+        "app.launchDate",
+        parse: Date.ISO8601FormatStyle.iso8601.parse
+    )
+}
+```
+
+Without the annotation, `{ .milliseconds($0) }` would read a `Double`, and an integer value would
+not match.
+
+`parse:` is also how you handle a type that is both a raw-value enum and `ExpressibleByConfigInt`
+(or `ExpressibleByConfigString`): such a type cannot be marked `ConfigurationValue`, so name the
+conversion you want.
+
+If a value cannot be converted (the parser throws, or a raw value has no matching case), the
+entry keeps its last good value and its phase becomes `.failed`; a later valid value recovers.
+For secret entries the error never contains the raw value.
+
+## Phase and Errors
+
+The projected value (`$name`) exposes the current `phase`, `error` and `lastUpdate`:
 
 ```swift
 struct StatusView: View {
-    @Configuration(.apiKey) var apiKey
-    
+    @Configuration(\.apiTimeout) private var timeout
+
     var body: some View {
-        VStack {
-            Text("API Key: \(apiKey)")
-            
-            // Access error
-            if let error = $apiKey.error {
-                Text("Error: \(error.localizedDescription)")
-                    .foregroundColor(.red)
-            }
-            
-            // Show loading state
-            if $apiKey.isLoading {
-                ProgressView("Loading...")
-            }
-            
-            // Display last update
-            if let lastUpdate = $apiKey.lastUpdate {
-                Text("Updated: \(lastUpdate.formatted())")
-                    .font(.caption)
-            }
+        switch $timeout.phase {
+        case .initial:
+            Text("Default: \(timeout)s")
+        case .live:
+            Text("Timeout: \(timeout)s")
+        case .failed(let error):
+            Text("Keeping \(timeout)s: \(error.localizedDescription)")
+        case .missingReader:
+            Text("No configuration reader in the environment")
         }
     }
 }
 ```
 
-### Optional Values
+Without a reader in the environment, an entry shows its declared default, reports
+`.missingReader` and starts no watch.
 
-```swift
-struct OptionalKeyKey: ConfigurationKey {
-    static let name = "OPTIONAL_KEY"
-    static let defaultValue: String? = nil
-}
+## Naming
 
-struct MyView: View {
-    @Configuration(.optionalKey) var value
-    
-    var body: some View {
-        if let value {
-            Text("Value: \(value)")
-        } else {
-            Text("Not configured")
-        }
-    }
-}
-```
-
-### Array Values
-
-```swift
-struct AllowedHostsKey: ConfigurationKey {
-    static let name = "ALLOWED_HOSTS"
-    static let defaultValue: [String] = []
-}
-
-struct SecurityView: View {
-    @Configuration(.allowedHosts) var hosts
-    
-    var body: some View {
-        List(hosts, id: \.self) { host in
-            Text(host)
-        }
-    }
-}
-```
-
-### Secret Values
-
-```swift
-struct PrivateKeyKey: ConfigurationKey {
-    static let name = "PRIVATE_KEY"
-    static let defaultValue = ""
-    static let isSecret = true  // Redacted in logs
-}
-
-@Configuration(.privateKey) var privateKey
-```
-
-## Supported Types
-
-- **Primitive**: `String`, `Int`, `Double`, `Bool`
-- **Optional**: `String?`, `Int?`, `Double?`, `Bool?`
-- **Arrays**: `[String]`, `[Int]`, `[Double]`, `[Bool]`
-- **Optional Arrays**: `[String]?`, `[Int]?`, `[Double]?`, `[Bool]?`
-
-## Configuration Providers
-
-SwiftUIConfiguration supports all providers from [swift-configuration](https://github.com/apple/swift-configuration#configuration-providers). Choose the provider that fits your needs:
-
-### Available Providers
-
-- **[EnvironmentVariablesProvider](https://swiftpackageindex.com/apple/swift-configuration/documentation/configuration/environmentvariablesprovider)** - Read from environment variables
-- **[CommandLineArgumentsProvider](https://swiftpackageindex.com/apple/swift-configuration/documentation/configuration/commandlineargumentsprovider)** - Parse command-line arguments  
-- **[JSONProvider](https://swiftpackageindex.com/apple/swift-configuration/documentation/configuration/jsonprovider)** / **[ReloadingJSONProvider](https://swiftpackageindex.com/apple/swift-configuration/documentation/configuration/reloadingjsonprovider)** - JSON files (with hot-reloading)
-- **[YAMLProvider](https://swiftpackageindex.com/apple/swift-configuration/documentation/configuration/yamlprovider)** / **[ReloadingYAMLProvider](https://swiftpackageindex.com/apple/swift-configuration/documentation/configuration/reloadingyamlprovider)** - YAML files (with hot-reloading)
-- **[DirectoryFilesProvider](https://swiftpackageindex.com/apple/swift-configuration/documentation/configuration/directoryfilesprovider)** - Directory of files (perfect for Docker/Kubernetes secrets)
-- **[InMemoryProvider](https://swiftpackageindex.com/apple/swift-configuration/documentation/configuration/inmemoryprovider)** / **[MutableInMemoryProvider](https://swiftpackageindex.com/apple/swift-configuration/documentation/configuration/mutableinmemoryprovider)** - In-memory values
-- **[KeyMappingProvider](https://swiftpackageindex.com/apple/swift-configuration/documentation/configuration/keymappingprovider)** - Transform keys
-
-> For complete provider documentation, see [Configuration Providers](https://github.com/apple/swift-configuration#configuration-providers) and the [Swift Package Index docs](https://swiftpackageindex.com/apple/swift-configuration/documentation/configuration#Built-in-providers).
-
-### Provider Examples
-
-#### Environment Variables
-
-```swift
-let config = ConfigReader(provider: EnvironmentVariablesProvider())
-```
-
-Set via shell:
-```bash
-export API_ENDPOINT="https://api.staging.com"
-```
-
-#### JSON File
-
-```swift
-let config = ConfigReader(
-    provider: try await JSONProvider(filePath: "/etc/myapp/config.json")
-)
-```
-
-#### YAML with Hot-Reloading
-
-```swift
-let config = ConfigReader(
-    provider: try await ReloadingYAMLProvider(filePath: "/etc/myapp/config.yaml")
-)
-// Automatically reloads when file changes!
-```
-
-#### Directory Files (Kubernetes/Docker Secrets)
-
-```swift
-let config = ConfigReader(
-    provider: try await DirectoryFilesProvider(directoryPath: "/run/secrets")
-)
-// Reads individual files: /run/secrets/api-key, /run/secrets/db-password
-```
-
-#### Provider Hierarchy
-
-Combine providers with fallback priority:
-
-```swift
-let config = ConfigReader(providers: [
-    EnvironmentVariablesProvider(),           // 1. Highest priority
-    try await JSONProvider(filePath: "config.json"),  // 2. Fallback to JSON
-    InMemoryProvider(values: ["PORT": 8080])  // 3. Defaults
-])
-```
-
-The first provider with a value wins. Perfect for environment-specific overrides!
-
-## Documentation
-
-Full documentation is available in the DocC catalog. 
-
-### View in Xcode
-Open `Package.swift` in Xcode, then go to **Product → Build Documentation** or press `⌃⌘D`.
-
-### Build from Command Line
-```bash
-swift package generate-documentation --target SwiftUIConfiguration
-```
+The `@Configuration` property wrapper shadows the upstream `Configuration` module name, so in a
+file that imports `SwiftUIConfiguration` write `ConfigReader`, not `Configuration.ConfigReader`.
+`ConfigurationKey` is this package's typed entry; it wraps the upstream `ConfigKey`.
 
 ## Testing
 
-Run the comprehensive test suite:
+Add `SwiftUIConfigurationTesting` to your test target:
 
-```bash
-swift test
+```swift
+.testTarget(
+    name: "YourAppTests",
+    dependencies: [
+        "YourApp",
+        .product(name: "SwiftUIConfigurationTesting", package: "SwiftUIConfiguration")
+    ]
+)
 ```
 
-## Requirements
+`ConfigurationTestFixture` wraps a mutable in-memory provider and a reader reference. Install it
+on a view (in a preview or a test host) and change values while the view is running:
 
-- Swift 6.0+
-- macOS 15.0+ / iOS 18.0+ / tvOS 18.0+ / watchOS 11.0+
-- [Swift Configuration](https://github.com/apple/swift-configuration) 0.1.0+
+```swift
+let fixture = ConfigurationTestFixture(initialValues: [
+    "api.timeout": ConfigValue(.int(60), isSecret: false)
+])
 
-## Contributing
+#Preview {
+    ContentView()
+        .configurationTestFixture(fixture)
+}
 
-Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for details on how to submit pull requests, report issues, and contribute to the project.
+@Test func timeoutUpdates() {
+    #expect(fixture.reader.int(forKey: "api.timeout") == 60)
+    fixture.setValue(ConfigValue(.int(5), isSecret: false), forKey: "api.timeout")
+    #expect(fixture.reader.int(forKey: "api.timeout") == 5)
+}
+```
+
+`ProviderCompatibilityTest` runs Apple's provider compatibility suite against your own
+`ConfigProvider`. See the DocC article "Testing Configuration Providers and Views".
+
+## Adapters
+
+Providers for third-party services live in their own packages. They depend only on
+`swift-configuration`, so they work with any `ConfigReader`, and with this package in SwiftUI
+apps:
+
+- [SwiftUIConfigurationFirebase](https://github.com/stalkermv/SwiftUIConfigurationFirebase):
+  Firebase Remote Config provider. It has no Firebase dependency itself; the
+  `SwiftUIConfigurationFirebaseSDK` package connects it to the Firebase iOS SDK (12.17.0+).
+- SwiftUIConfigurationOpenFeature: OpenFeature provider for the
+  [OpenFeature Swift SDK](https://github.com/open-feature/swift-sdk) 0.7.0+ (not available on
+  visionOS).
+
+Providers for Info.plist values and Xcode build settings (`InfoPlistProvider`,
+`XcodeConfigProvider`) are coming as separate packages.
 
 ## License
 
-SwiftUIConfiguration is available under the MIT license. See [LICENSE](LICENSE) for details.
-
-This project uses [swift-configuration](https://github.com/apple/swift-configuration) which is licensed under the Apache License 2.0. See [NOTICE](NOTICE) for third-party licenses.
-
-## Author
-
-Created and maintained by [Valeriy Malishevskyi](https://github.com/stalkermv).
-
-## Acknowledgments
-
-Built on top of Apple's [swift-configuration](https://github.com/apple/swift-configuration) library.
-
-Special thanks to the Swift community and Apple for creating the excellent Swift Configuration library.
-
+MIT. See [LICENSE](LICENSE).
