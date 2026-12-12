@@ -10,7 +10,7 @@ First tagged release, planned as 0.1.0. It replaces the untagged prototype previ
 
 - `@ConfigurationEntry` macro for declaring typed entries on `ConfigurationValues`. The property's type and initializer carry the key, the default and the secret flag.
 - `@Configuration(\.entry)` property wrapper. It shows the declared default immediately, follows live updates and exposes `phase`, `error` and `lastUpdate` through its projected value.
-- `ConfigurationValue`, implemented by `String`, `Int`, `Double`, `Bool`, arrays of them, `[UInt8]`, `[[UInt8]]`, `URL`, `UUID`, `Date` and `Duration`. Raw-value enums and `ExpressibleByConfigString` / `ExpressibleByConfigInt` types conform with one line. Every key can also be optional.
+- `ConfigurationValue`, implemented by `String`, `Int`, `Double`, `Bool`, arrays of them, `[UInt8]`, `[[UInt8]]`, `URL`, `UUID`, `Date` and `Duration`. Raw-value enums and `ExpressibleByConfigString` / `ExpressibleByConfigInt` types conform with one line. Every key can also be optional. `Date` reads an ISO 8601 string on every supported swift-configuration version; version 1.6 also converts timestamps, which made the conformance ambiguous.
 - `parse:` initializers for any other value, reading any `ConfigurationValue` as input. Foundation parse strategies can be passed as their `parse` method.
 - `ConfigurationReaderReference`, `View.configurationReader(_:)` and `View.configurationContext(_:)`.
 - `SwiftUIConfigurationTesting` product with `ConfigurationTestFixture` and `ProviderCompatibilityTest`.

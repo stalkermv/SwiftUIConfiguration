@@ -36,7 +36,21 @@ extension ConfigurationValue where Self: ExpressibleByConfigInt {
 
 extension URL: ConfigurationValue {}
 extension UUID: ConfigurationValue {}
-extension Date: ConfigurationValue {}
+extension Date: ConfigurationValue {
+    /// Reads an ISO 8601 string.
+    ///
+    /// Newer swift-configuration versions also read a Unix timestamp, which would make both
+    /// default `_watch` implementations apply. Naming the string reading here keeps one
+    /// behaviour on every supported version.
+    public static func _watch(
+        _ reader: ConfigReader, forKey key: ConfigKey, isSecret: Bool,
+        yield: @escaping ConfigurationYield<Date?>
+    ) async throws {
+        try await String._watch(reader, forKey: key, isSecret: isSecret) { result in
+            try await yield(try converted(result, isSecret: isSecret, Date.init(configString:)))
+        }
+    }
+}
 extension Duration: ConfigurationValue {}
 
 /// Converts a present raw value with a failable initializer.
